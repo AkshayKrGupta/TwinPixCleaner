@@ -16,10 +16,10 @@ struct SmartPhotoCardView: View {
             thumbnail
             infoSection
         }
-        .frame(minWidth: 190)
+        .frame(maxWidth: .infinity)
         .background(isSelected ? Color.accentColor.opacity(0.1) : Color.clear)
         .background(.ultraThinMaterial)
-        .cornerRadius(AppConstants.UI.defaultCornerRadius)
+        .clipShape(RoundedRectangle(cornerRadius: AppConstants.UI.defaultCornerRadius))
         .overlay(
             Group {
                 if isSelected {
@@ -47,35 +47,39 @@ struct SmartPhotoCardView: View {
                 NSApplication.shared.keyWindow?.makeFirstResponder(nil)
             }
         }) {
-            ZStack {
-                UniversalImageView(url: photo.url)
-
-                VStack {
-                    HStack(alignment: .top, spacing: 4) {
+            // Keep layout bounds strictly owned by Color.clear so wide/tall images in
+            // UniversalImageView (.aspectRatio(.fill)) can never expand the card or push
+            // the top-left badge pills outside the visible cell edge.
+            Color.clear
+                .frame(height: 185)
+                .frame(maxWidth: .infinity)
+                .overlay {
+                    UniversalImageView(url: photo.url)
+                }
+                .clipped()
+                .overlay(alignment: .top) {
+                    HStack(alignment: .top, spacing: 6) {
                         badgeStack
                         Spacer(minLength: 4)
                         selectionCheckbox
                     }
-                    Spacer()
+                    .padding(8)
                 }
-                .padding(8)
-            }
-            .frame(height: 185)
-            .clipped()
-            .overlay {
-                if isHovering {
-                    ZStack(alignment: .topLeading) {
-                        quickLookHint
-                        metadataOverlay
+                .overlay {
+                    if isHovering {
+                        ZStack(alignment: .topLeading) {
+                            quickLookHint
+                            metadataOverlay
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .clipped()
                     }
-                    .clipped()
                 }
-            }
-            .onHover { hovering in
-                withAnimation(.easeInOut(duration: 0.15)) {
-                    isHovering = hovering
+                .onHover { hovering in
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        isHovering = hovering
+                    }
                 }
-            }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(photo.url.lastPathComponent)
