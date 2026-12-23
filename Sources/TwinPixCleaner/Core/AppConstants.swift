@@ -16,8 +16,8 @@ public enum AppConstants {
     /// User-facing text strings
     public enum Strings {
         public static let appName = "TwinPixCleaner"
-        public static let appVersion = "2.3.0"
-        public static let appBuild = "6"
+        public static let appVersion = "2.3.1"
+        public static let appBuild = "7"
         public static let aboutDescription = "A smart duplicate photo finder for macOS"
         public static let developerName = "Akshay K Gupta"
         public static let websiteURL = "https://akshaykgupta.me"
@@ -35,6 +35,7 @@ public enum AppConstants {
         public static let keepThis = "Keep This"
         public static let trash = "Trash"
         public static let selectAllDuplicates = "Select All Duplicates"
+        public static let selectSetDuplicates = "Select Duplicates"
         public static let undoDelete = "Undo Delete"
         
         public static let noDuplicatesFound = "No Duplicates Found"
