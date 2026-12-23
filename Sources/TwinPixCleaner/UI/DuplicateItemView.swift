@@ -84,6 +84,41 @@ struct DuplicateItemView: View {
         .accessibilityValue(metadata)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityAction(named: Text("Preview")) { onPreview() }
+        .contextMenu {
+            Button {
+                onPreview()
+            } label: {
+                Label("Quick Look", systemImage: "eye")
+            }
+
+            Button {
+                onToggleSelection()
+            } label: {
+                Label(isSelected ? "Deselect" : "Select", systemImage: isSelected ? "circle" : "checkmark.circle")
+            }
+
+            Button {
+                onKeep()
+            } label: {
+                Label(AppConstants.Strings.keepThis, systemImage: AppConstants.Icons.keepShield)
+            }
+
+            if url.isFileURL {
+                Button {
+                    NSWorkspace.shared.activateFileViewerSelecting([url])
+                } label: {
+                    Label("Reveal in Finder", systemImage: "folder")
+                }
+            }
+
+            Divider()
+
+            Button(role: .destructive) {
+                onDelete()
+            } label: {
+                Label(url.scheme == "photos" ? "Delete from Photos" : "Move to Trash", systemImage: AppConstants.Icons.trash)
+            }
+        }
     }
 
     /// Purely decorative selection indicator — the whole thumbnail is the actual tap/focus

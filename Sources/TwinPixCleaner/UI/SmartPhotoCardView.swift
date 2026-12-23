@@ -9,6 +9,7 @@ struct SmartPhotoCardView: View {
     let metadata: String
     let onToggleSelection: () -> Void
     let onPreview: () -> Void
+    let onDelete: () -> Void
 
     @State private var isHovering = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -121,6 +122,35 @@ struct SmartPhotoCardView: View {
         .accessibilityValue("\(captionText). \(metadata)")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityAction(named: Text("Preview")) { onPreview() }
+        .contextMenu {
+            Button {
+                onPreview()
+            } label: {
+                Label("Quick Look", systemImage: "eye")
+            }
+
+            Button {
+                onToggleSelection()
+            } label: {
+                Label(isSelected ? "Deselect" : "Select", systemImage: isSelected ? "circle" : "checkmark.circle")
+            }
+
+            if photo.url.isFileURL {
+                Button {
+                    NSWorkspace.shared.activateFileViewerSelecting([photo.url])
+                } label: {
+                    Label("Reveal in Finder", systemImage: "folder")
+                }
+            }
+
+            Divider()
+
+            Button(role: .destructive) {
+                onDelete()
+            } label: {
+                Label(photo.url.scheme == "photos" ? "Delete from Photos" : "Move to Trash", systemImage: AppConstants.Icons.trash)
+            }
+        }
     }
 
     @ViewBuilder

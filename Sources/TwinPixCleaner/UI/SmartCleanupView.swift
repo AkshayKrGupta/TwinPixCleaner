@@ -359,7 +359,8 @@ struct SmartCleanupView: View {
                         showAllCategoryBadges: showAllBadges,
                         metadata: appViewModel.getFileMetadata(url: photo.url),
                         onToggleSelection: { smartViewModel.toggleSelection(for: photo.url) },
-                        onPreview: { appViewModel.toggleQuickLook(for: urls, at: index) }
+                        onPreview: { appViewModel.toggleQuickLook(for: urls, at: index) },
+                        onDelete: { requestDelete([photo.url]) }
                     )
                 }
             }
@@ -388,8 +389,13 @@ struct SmartCleanupView: View {
                 .font(.system(size: 13))
                 .foregroundColor(.secondary)
 
-            Button(AppConstants.Strings.newScan) {
+            Button {
                 appViewModel.reset()
+            } label: {
+                Text(AppConstants.Strings.newScan)
+                    .font(.system(size: 14, weight: .semibold))
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 10)
             }
             .buttonStyle(.frostPrimary)
             .padding(.top, 4)
@@ -415,8 +421,13 @@ struct SmartCleanupView: View {
                 .foregroundColor(.secondary)
 
             if smartViewModel.hasActiveSecondaryFilters {
-                Button("Reset Filters") {
+                Button {
                     smartViewModel.clearSecondaryFilters()
+                } label: {
+                    Text("Reset Filters")
+                        .font(.system(size: 14, weight: .semibold))
+                        .padding(.horizontal, 22)
+                        .padding(.vertical, 9)
                 }
                 .buttonStyle(.frostPrimary)
                 .padding(.top, 4)

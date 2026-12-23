@@ -9,7 +9,7 @@ struct ScanningView: View {
     var body: some View {
         VStack(spacing: 30) {
             // Icon
-            Image(systemName: "magnifyingglass")
+            Image(systemName: scanKind == .smartCleanup ? "sparkles.rectangle.stack" : "magnifyingglass")
                 .font(.system(size: 60, weight: .light))
                 .foregroundStyle(FrostTheme.accentGradient)
                 .symbolRenderingMode(.hierarchical)
@@ -46,6 +46,7 @@ struct ScanningView: View {
                 Text(String(format: AppConstants.Strings.scanComplete, Int(viewModel.scanProgress * 100)))
                     .font(.system(size: 13, weight: .medium))
                     .foregroundColor(.secondary)
+                    .monospacedDigit()
             }
             .padding(24)
             .frostCard(cornerRadius: 20)
@@ -60,6 +61,7 @@ struct ScanningView: View {
                     .padding(.vertical, 10)
             }
             .buttonStyle(.frostSecondary)
+            .keyboardShortcut(.cancelAction)
             .padding(.top, 8)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
