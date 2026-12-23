@@ -37,7 +37,7 @@ The App requires access to:
 - No background scanning or automatic access to your files
 
 ### Apple Photos Library
-- If you use the "Scan Apple Photos" feature, the App uses native Apple frameworks (PhotoKit) to read metadata and generate small visual thumbnails.
+- If you use the **Apple Photos** source, the App uses native Apple frameworks (PhotoKit) to read metadata and generate small visual thumbnails.
 - The App never extracts, copies, or uploads the full-resolution photos from your library.
 
 ## Data Storage

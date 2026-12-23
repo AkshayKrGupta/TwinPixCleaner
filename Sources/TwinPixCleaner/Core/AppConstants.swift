@@ -18,7 +18,7 @@ public enum AppConstants {
         public static let appName = "TwinPixCleaner"
         public static let appVersion = "3.0.0"
         public static let appBuild = "8"
-        public static let aboutDescription = "A smart duplicate photo finder for macOS"
+        public static let aboutDescription = "Duplicate finder & smart photo cleaner for macOS"
         public static let developerName = "Akshay K Gupta"
         public static let websiteURL = "https://akshaykgupta.me"
         public static let linkedinURL = websiteURL

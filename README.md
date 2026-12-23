@@ -112,59 +112,59 @@ Since this app is open-source and not notarized by Apple, macOS Gatekeeper may s
 ## 🚀 Quick Start
 
 1. **Launch TwinPixCleaner**
-2. **Select a folder** to scan, or click **Scan Apple Photos**
-3. **Review duplicates** - sorted by size by default
-4. **Select files** to delete (click to select, use "Keep This", or "Select All Duplicates")
-5. **Delete** - Press Delete key or click "Delete Selected"
-6. **Done!** - Files are safely moved to Trash (press ⌘Z to undo anytime)
+2. **Choose a mode**: **Exact Match**, **Visual Similar**, or **Smart Cleanup**
+3. **Click a source tile**: **Folder** (or drag & drop a folder) or **Apple Photos**
+4. **Review & filter** — use the Filter popover (Date / Size), Sort menu, or Smart Cleanup sidebar
+5. **Select & delete** — click photos (or use **Keep This**, **Select Duplicates**, or **Select All**), then use the floating bottom bar or press **Delete**
+6. **Done!** - Local files move to Trash (press **⌘Z** to undo anytime); Apple Photos items move to "Recently Deleted"
 
 ## 📖 User Guide
 
-### Scanning for Duplicates
+### Scanning Your Photos
 
-**Method 1: Button**
-- Click "Select Folder to Scan"
-- Choose any folder on your Mac
-- Wait for scan to complete
+**Method 1: Folder Tile**
+- Click the **Folder** tile and choose any folder or drive on your Mac
 
 **Method 2: Drag & Drop**
-- Drag any folder onto the app window
-- Scan starts automatically
+- Drag any folder directly onto the app window to start scanning in the active mode
 
-**Method 3: Apple Photos Library**
-- Click "Scan Apple Photos"
-- Grant permission to access your Photos library
-- App securely scans your entire library without reading raw files
+**Method 3: Apple Photos Tile**
+- Click the **Apple Photos** tile and grant Photos permission
+- App securely analyzes your library locally without uploading anything
 
 **Method 4: Keyboard Shortcut**
-- Press ⌘N to start a new scan
+- Press **⌘N** to return to the dashboard for a new scan
 
 ### Understanding Results
 
-The results view shows:
-- **Duplicate Sets**: Sets of identical or visually similar images
-- **Duplicate Photos**: Extra duplicate copies found (excluding 1 kept copy per set)
-- **Can Be Freed**: Potential disk space you can free up
-- **File Size**: Size of each duplicate file
-- **Skipped Items Warning**: Click **"View Details"** to inspect skipped iCloud or non-photo files
+**Duplicate & Similar Results:**
+- **Slim Toolbar**: Shows set count, duplicate count, and reclaimable size alongside **Skipped**, **Filter** (Date / Size), **Sort**, **Appearance**, **Select All Duplicates**, and **New Scan**
+- **Similar Set Badge**: Sets detected by Visual Similarity show a **Visual Match** pill and use Vision face capture quality when picking the best copy to keep
+- **Floating Selection Bar**: Appears at the bottom when 1+ photos are selected, showing exact bytes to free, **Clear**, and **Delete**
+
+**Smart Cleanup:**
+- **Collapsible Sidebar**: Switch between **All Photos**, **Screenshots**, **Receipts & Docs**, **Handwritten Notes**, **ID Photos** (passports, driving licenses, college/national ID cards), **Blurry & Low Quality**, and **Large Files**, plus combinable **People** filters (**Has People**, **Solo**, **Group 2+**, **Headshots**)
+- **Photo Tiles**: Clean square tiles with a 1-line `size · date` caption, contextual **ID Card** badges, and hover **Quick Look** preview
+- **Safety Guardrail**: Deleting any **ID Photo** or more than **20 items** at once triggers a confirmation dialog
 
 ### Sorting Options
 
-Use the sort dropdown to prioritize:
+Use the sort menu in the toolbar to prioritize:
 - **Largest First** (default) - Free up space quickly
 - **Smallest First** - Start with small files
-- **Most Copies** - Files with most duplicates
-- **Fewest Copies** - Files with fewer duplicates
+- **Most Copies / Fewest Copies** *(Duplicate Cleanup)*
+- **Newest First / Oldest First / Name (A–Z)** *(Smart Cleanup)*
 
 ### Selecting Files
 
 - **Single Click**: Select/deselect one file
+- **Right-Click Context Menu**: Quick Look, Select/Deselect, Keep This *(duplicates)*, Reveal in Finder *(local files)*, Move to Trash / Delete from Photos
 - **"Keep This" Button**: Instantly keeps the chosen photo and flags all other copies in that set for deletion
-- **"Select Duplicates" (per set)**: Evaluates image quality inside that set, preserves the best copy, and selects the remaining copies for deletion
-- **"Select All Duplicates" (top summary strip)**: Runs the same quality-based selection across every duplicate set in one go
-- **Delete Key**: Delete all selected files
+- **"Select Duplicates" (per set)**: Evaluates image quality (plus face capture quality for Visual Match sets), preserves the best copy, and selects the rest
+- **"Select All Duplicates" / "Select All" (toolbar)**: Applies selection across the current (filtered) view
+- **Delete Key**: Move selected items to Trash / Recently Deleted
 - **Spacebar / Eye Icon**: Open native Quick Look preview
-- **Hover**: View file details (name, path, dimensions, metadata, size)
+- **Esc**: Clear selection (or cancel an active scan)
 
 ### 🧠 How TwinPixCleaner Chooses Which Photo to Keep
 
@@ -227,8 +227,11 @@ Read our full [Privacy Policy](PRIVACY.md)
 |----------|--------|
 | ⌘N | New Scan |
 | Spacebar | Toggle Quick Look Preview |
+| ⌘A | Select / Deselect All Filtered *(Smart Cleanup)* |
+| ⌘F | Focus Filename Search *(Smart Cleanup)* |
 | Delete/Backspace | Delete Selected Files |
-| ⌘Z | Undo Last Deletion |
+| Esc | Clear Selection / Cancel Scan |
+| ⌘Z | Undo Last Local Deletion |
 | ⌘W | Close Window |
 | ⌘Q | Quit App |
 
@@ -238,9 +241,10 @@ Read our full [Privacy Policy](PRIVACY.md)
 - **UI Framework**: SwiftUI (macOS 13+)
 - **Architecture**: Apple Silicon & Intel Universal
 - **Exact Detection**: Streaming SHA-256 hashing
-- **Visual Similarity**: Apple Vision Rev2 ML Feature Prints + Accelerate Framework (`vDSP_distancesq`)
+- **Visual Similarity**: Apple Vision Rev2 ML Feature Prints + Accelerate Framework (`vDSP_distancesq`) + `VNDetectFaceCaptureQualityRequest` tie-breaking
+- **Smart Cleanup**: Single-pass on-device Vision classifier, OCR, Accelerate Laplacian-variance blur scoring, and face/headshot counting
 - **Clustering Algorithm**: Transitive Union-Find with screenshot pool separation
-- **Caching**: Disk-backed ML vector cache with automatic TTL pruning
+- **Caching**: Disk-backed ML vector cache and `0o600` metadata-only Smart Cleanup cache with automatic TTL pruning (no raw OCR text stored)
 - **File Operations**: Native FileManager APIs with UndoManager integration
 
 ## 📊 Performance

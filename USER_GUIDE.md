@@ -17,9 +17,9 @@
 
 When you first open TwinPixCleaner, you'll see the dashboard with:
 - App logo and title
-- Feature highlights
-- "Select Folder to Scan" button
-- Developer information
+- A single 3-mode selector: **Exact Match** | **Visual Similar** | **Smart Cleanup**
+- Equal-weight **Folder** and **Apple Photos** source tiles (plus drag & drop)
+- Appearance toggle, User Guide link, and version info
 
 ### Granting Permissions
 
@@ -38,11 +38,11 @@ For best results, grant Full Disk Access:
 
 ## Scanning for Duplicates
 
-### Method 1: Select Folder Button
+### Method 1: Folder Tile
 
-1. Click **"Select Folder to Scan"**
-2. Navigate to the folder you want to scan
-3. Click **"Open"**
+1. Choose your mode (**Exact Match**, **Visual Similar**, or **Smart Cleanup**)
+2. Click the **Folder** tile
+3. Navigate to the folder you want to scan and click **"Open"**
 4. Scanning begins automatically
 
 **Recommended Folders to Scan:**
@@ -56,22 +56,22 @@ For best results, grant Full Disk Access:
 1. Open Finder
 2. Locate the folder you want to scan
 3. Drag the folder onto the TwinPixCleaner window
-4. Release to start scanning
+4. Release to start scanning in the active mode
 
-### Method 3: Apple Photos Library
+### Method 3: Apple Photos Tile
 
-1. Open TwinPixCleaner
-2. Click **"Scan Apple Photos"**
+1. Choose your mode (**Exact Match**, **Visual Similar**, or **Smart Cleanup**)
+2. Click the **Apple Photos** tile
 3. When prompted, grant permission to access your Photos
-4. The app securely scans your entire library
+4. The app securely scans your entire library locally
 
 ### Method 4: Keyboard Shortcut
 
-Press **⌘N** (Command + N) to open the folder picker
+Press **⌘N** (Command + N) to return to the dashboard for a new scan
 
 ### Scanning Modes
 
-TwinPixCleaner offers two scanning modes:
+TwinPixCleaner offers three scanning modes:
 
 **1. Exact Match (Default)**
 - Finds files that are bit-for-bit identical
@@ -79,9 +79,10 @@ TwinPixCleaner offers two scanning modes:
 - Safe to delete any copy - they're completely identical
 - Fast and efficient
 
-**2. Visual Similarity**
+**2. Visual Similar**
 - Finds images that look similar but may have differences
 - Uses Apple's Vision framework for perceptual analysis
+- Factors in Vision face capture quality when picking the sharpest copy to keep
 - Detects similar images with different:
   - File sizes or resolutions
   - Compression levels
@@ -89,7 +90,9 @@ TwinPixCleaner offers two scanning modes:
   - File formats (JPG vs PNG of same image)
 - Uses a fixed similarity threshold tuned for reliable results — there's no manual slider to adjust
 
-> **Tip**: Use Exact Match for finding true duplicates to delete. Use Visual Similarity to find similar photos you may want to review manually.
+**3. Smart Cleanup**
+- Single local scan categorizing photos into **Screenshots**, **Receipts & Docs**, **Handwritten Notes**, **ID Photos**, **Blurry & Low Quality**, and **Large Files**
+- Combines with **People**, **Date**, **Size**, and **Filename Search** filters
 
 ### During Scanning
 
@@ -123,26 +126,24 @@ Switch to **Smart Cleanup** on the dashboard to analyze a folder or Apple Photos
 
 ### Understanding the Results View
 
-**Header Section:**
-- App logo and title
-- Sort dropdown menu
-- Delete/New Scan buttons
+Both **Duplicate Analysis** and **Smart Cleanup** share a streamlined macOS layout:
 
-**Summary Strip (Top):**
-- **Duplicate Sets**: Number of sets found
-- **Duplicate Photos**: Extra duplicate copies found (excluding 1 kept copy per set)
-- **Can Be Freed**: Potential disk space savings
-- **Select All Duplicates**: Selects lower-resolution / lower-quality duplicates across every set in one go, keeping the highest-quality copy in each
+**Top Toolbar (`54 pt`):**
+- Title and live inline stats (set/duplicate counts and reclaimable size, or photo count and size)
+- Compact **Skipped** pill (when items were skipped)
+- **Filter** popover (Date: `3m / 6m / 1y / 2y` and Minimum Size: `1 / 5 / 10 / 25 MB`)
+- **Sort** menu and **Appearance** menu *(or sidebar toggle + Search in Smart Cleanup)*
+- **Select All Duplicates** / **Select All** and **New Scan** buttons
 
-**Footer Bar (Bottom):**
-- **Theme Toggle**: Switch between System, Light, and Dark mode
-- **Selection Counter**: Number of files selected
+**Floating Bottom Selection Bar:**
+- Appears only when 1+ items are selected, displaying the count, bytes to free, **Clear** (`Esc`), and **Delete**
+- Reused by the confirmation toast after deletion (**Undo** for local Trash files; **Recently Deleted** notice for Apple Photos)
 
 ### Duplicate Sets
 
 Each group shows:
-- **Group Header**: "Duplicate Set" with file size, copy count, and a **Select Duplicates** button for that set
-- **Image Previews**: Horizontal scrollable list
+- **Group Header**: **Duplicate Set** or **Similar Set** (with a **Visual Match** pill when face-quality selection applies), file size, copy count, and a **Select Duplicates** button for that set
+- **Image Previews**: Adaptive grid of rounded cards with selection checkmark ring and right-click context menu (*Quick Look, Select, Keep This, Reveal in Finder, Move to Trash*)
 - **File Information**: Name and full path below each image
 
 ### Sorting Results
