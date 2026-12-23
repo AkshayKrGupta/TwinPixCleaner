@@ -35,6 +35,7 @@ public enum AppConstants {
         public static let keepThis = "Keep This"
         public static let trash = "Trash"
         public static let selectAllDuplicates = "Select All Duplicates"
+        public static let selectSetDuplicates = "Select Duplicates"
         public static let undoDelete = "Undo Delete"
         
         public static let noDuplicatesFound = "No Duplicates Found"

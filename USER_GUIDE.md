@@ -118,6 +118,7 @@ You'll see:
 - **Duplicate Sets**: Number of sets found
 - **Duplicate Photos**: Extra duplicate copies found (excluding 1 kept copy per set)
 - **Can Be Freed**: Potential disk space savings
+- **Select All Duplicates**: Selects lower-resolution / lower-quality duplicates across every set in one go, keeping the highest-quality copy in each
 
 **Footer Bar (Bottom):**
 - **Theme Toggle**: Switch between System, Light, and Dark mode
@@ -126,7 +127,7 @@ You'll see:
 ### Duplicate Groups
 
 Each group shows:
-- **Group Header**: "Duplicate Set" with file size and copy count
+- **Group Header**: "Duplicate Set" with file size, copy count, and a **Select Duplicates** button for that set
 - **Image Previews**: Horizontal scrollable list
 - **File Information**: Name and full path below each image
 

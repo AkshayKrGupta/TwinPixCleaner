@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 @testable import TwinPixCleaner
@@ -160,5 +161,125 @@ struct ImageQualityEvaluatorTests {
         #expect(vm.selectedFiles.count == 2)
         let unselected = group.fileURLs.filter { !vm.selectedFiles.contains($0) }
         #expect(unselected.count == 1)
+    }
+
+    private func writePNG(to url: URL, width: Int, height: Int, color: NSColor = .red) throws {
+        let image = NSImage(size: NSSize(width: width, height: height))
+        image.lockFocus()
+        color.setFill()
+        NSRect(x: 0, y: 0, width: width, height: height).fill()
+        image.unlockFocus()
+        guard let tiff = image.tiffRepresentation,
+              let bitmap = NSBitmapImageRep(data: tiff),
+              let png = bitmap.representation(using: .png, properties: [:]) else {
+            throw NSError(domain: "ImageQualityEvaluatorTests", code: 1)
+        }
+        try png.write(to: url)
+    }
+
+    @MainActor
+    private func waitForGlobalSelection(_ vm: AppViewModel) async {
+        for _ in 0..<200 {
+            if !vm.isSelectingAllDuplicates { return }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    @Test("Global select all duplicates keeps highest-resolution copy in every set and matches per-set selection")
+    @MainActor
+    func testSelectAllDuplicatesAcrossAllGroupsMatchesPerSet() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TwinPixQualityGlobal_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let g1High = dir.appendingPathComponent("g1_high.png")
+        let g1Low = dir.appendingPathComponent("g1_low.png")
+        let g1Mid = dir.appendingPathComponent("g1_mid.png")
+        try writePNG(to: g1High, width: 200, height: 200)
+        try writePNG(to: g1Low, width: 40, height: 40)
+        try writePNG(to: g1Mid, width: 100, height: 100)
+
+        let g2High = dir.appendingPathComponent("g2_high.png")
+        let g2Low = dir.appendingPathComponent("g2_low.png")
+        try writePNG(to: g2High, width: 160, height: 120, color: .blue)
+        try writePNG(to: g2Low, width: 80, height: 60, color: .blue)
+
+        let g1 = DuplicateGroup(hash: "g1", fileSize: 100, fileURLs: [g1Low, g1High, g1Mid])
+        let g2 = DuplicateGroup(hash: "g2", fileSize: 100, fileURLs: [g2Low, g2High])
+
+        // Per-set baseline
+        let perSetVM = AppViewModel()
+        perSetVM.state = .results([g1, g2])
+        perSetVM.selectAllDuplicates(in: g1)
+        perSetVM.selectAllDuplicates(in: g2)
+
+        // Global action (starts with uncached URLs)
+        let globalVM = AppViewModel()
+        globalVM.state = .results([g1, g2])
+        globalVM.selectAllDuplicatesAcrossAllGroups()
+        await waitForGlobalSelection(globalVM)
+
+        #expect(globalVM.selectedFiles == perSetVM.selectedFiles)
+        #expect(globalVM.selectedFiles == Set([g1Low, g1Mid, g2Low]))
+        #expect(!globalVM.selectedFiles.contains(g1High))
+        #expect(!globalVM.selectedFiles.contains(g2High))
+    }
+
+    @Test("Global select all duplicates deselects manually selected best-quality photo and skips single-item group")
+    @MainActor
+    func testSelectAllDuplicatesDeselectsManualBestAndSkipsSingleItemGroup() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TwinPixQualityManual_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let high = dir.appendingPathComponent("high.png")
+        let low = dir.appendingPathComponent("low.png")
+        let solo = dir.appendingPathComponent("solo.png")
+        try writePNG(to: high, width: 180, height: 180)
+        try writePNG(to: low, width: 60, height: 60)
+        try writePNG(to: solo, width: 50, height: 50)
+
+        let group = DuplicateGroup(hash: "pair", fileSize: 100, fileURLs: [high, low])
+        let singleGroup = DuplicateGroup(hash: "solo", fileSize: 100, fileURLs: [solo])
+
+        let vm = AppViewModel()
+        vm.state = .results([group, singleGroup])
+        vm.selectedFiles = [high]
+
+        vm.selectAllDuplicatesAcrossAllGroups()
+        await waitForGlobalSelection(vm)
+
+        #expect(vm.selectedFiles == Set([low]))
+        #expect(!vm.selectedFiles.contains(high))
+        #expect(!vm.selectedFiles.contains(solo))
+    }
+
+    @Test("Global select all duplicates works synchronously on warm cache")
+    @MainActor
+    func testSelectAllDuplicatesWarmCache() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TwinPixQualityWarm_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let high = dir.appendingPathComponent("high.png")
+        let low = dir.appendingPathComponent("low.png")
+        try writePNG(to: high, width: 150, height: 150)
+        try writePNG(to: low, width: 50, height: 50)
+
+        let group = DuplicateGroup(hash: "warm", fileSize: 100, fileURLs: [high, low])
+        let vm = AppViewModel()
+        vm.state = .results([group])
+
+        // Warm cache
+        _ = vm.getQualityInfo(for: high)
+        _ = vm.getQualityInfo(for: low)
+
+        vm.selectAllDuplicatesAcrossAllGroups()
+
+        #expect(!vm.isSelectingAllDuplicates)
+        #expect(vm.selectedFiles == Set([low]))
     }
 }

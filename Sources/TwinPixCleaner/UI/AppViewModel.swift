@@ -41,8 +41,10 @@ class AppViewModel: ObservableObject {
     @Published var deletionHistory: [DeletedFileRecord] = []
     @Published var showUndoToast: Bool = false
     @Published var lastDeletionCount: Int = 0
+    @Published var isSelectingAllDuplicates: Bool = false
 
     private var scanTask: Task<Void, Never>?
+    private var selectionTask: Task<Void, Never>?
     private var undoToastDismissTask: Task<Void, Never>?
     private var metadataCache: [URL: String] = [:]
     private var qualityCache: [URL: ImageQualityInfo] = [:]
@@ -54,6 +56,7 @@ class AppViewModel: ObservableObject {
     }
     
     func startScanning(directory: URL) {
+        cancelSelectionTask()
         state = .scanning
         selectedFiles.removeAll()
         scanProgress = 0.0
@@ -95,6 +98,7 @@ class AppViewModel: ObservableObject {
             return
         }
         
+        cancelSelectionTask()
         state = .scanning
         selectedFiles.removeAll()
         scanProgress = 0.0
@@ -148,6 +152,7 @@ class AppViewModel: ObservableObject {
     }
     
     func reset() {
+        cancelSelectionTask()
         state = .idle
         selectedFiles.removeAll()
         lastScanSkippedCount = 0
@@ -167,8 +172,76 @@ class AppViewModel: ObservableObject {
     
     /// Selects all duplicates in a group except the highest quality copy.
     func selectAllDuplicates(in group: DuplicateGroup) {
-        guard let bestURL = findHighestQualityURL(in: group.fileURLs) else { return }
+        guard group.fileURLs.count > 1,
+              let bestURL = findHighestQualityURL(in: group.fileURLs) else { return }
         keepOnly(bestURL, in: group)
+    }
+
+    /// Selects lower-quality duplicates across every duplicate set using the exact same
+    /// quality ranking as `selectAllDuplicates(in:)`. Evaluates uncached items off the main
+    /// thread so large Apple Photos or folder scans keep the UI responsive.
+    func selectAllDuplicatesAcrossAllGroups() {
+        guard case .results(let groups) = state else { return }
+        let eligibleGroups = groups.filter { $0.fileURLs.count > 1 }
+        guard !eligibleGroups.isEmpty else { return }
+
+        cancelSelectionTask()
+
+        var seen = Set<URL>()
+        let uncachedURLs = eligibleGroups
+            .flatMap(\.fileURLs)
+            .filter { qualityCache[$0] == nil && seen.insert($0).inserted }
+
+        if uncachedURLs.isEmpty {
+            applyBestQualitySelection(for: eligibleGroups)
+            return
+        }
+
+        isSelectingAllDuplicates = true
+        selectionTask = Task { @MainActor [weak self] in
+            let evaluated = await Self.evaluateQualityBatch(urls: uncachedURLs)
+
+            guard let self, !Task.isCancelled else { return }
+            for (url, info) in evaluated {
+                self.qualityCache[url] = info
+            }
+            if case .results(let currentGroups) = self.state {
+                self.applyBestQualitySelection(for: currentGroups.filter { $0.fileURLs.count > 1 })
+            }
+            self.isSelectingAllDuplicates = false
+            self.selectionTask = nil
+        }
+    }
+
+    nonisolated private static func evaluateQualityBatch(urls: [URL]) async -> [URL: ImageQualityInfo] {
+        var results: [URL: ImageQualityInfo] = [:]
+        results.reserveCapacity(urls.count)
+        for (index, url) in urls.enumerated() {
+            if Task.isCancelled { break }
+            results[url] = ImageQualityEvaluator.evaluate(url: url)
+            if index % 20 == 0 { await Task.yield() }
+        }
+        return results
+    }
+
+    private func cancelSelectionTask() {
+        selectionTask?.cancel()
+        selectionTask = nil
+        isSelectingAllDuplicates = false
+    }
+
+    private func applyBestQualitySelection(for groups: [DuplicateGroup]) {
+        var nextSelection = selectedFiles
+        var bestURLs: Set<URL> = []
+        for group in groups where group.fileURLs.count > 1 {
+            guard let bestURL = findHighestQualityURL(in: group.fileURLs) else { continue }
+            bestURLs.insert(bestURL)
+            for fileURL in group.fileURLs where fileURL != bestURL {
+                nextSelection.insert(fileURL)
+            }
+        }
+        nextSelection.subtract(bestURLs)
+        selectedFiles = nextSelection
     }
 
     func getQualityInfo(for url: URL) -> ImageQualityInfo {
@@ -193,6 +266,7 @@ class AppViewModel: ObservableObject {
     }
     
     func deleteSelectedFiles() {
+        cancelSelectionTask()
         guard case .results(var groups) = state else { return }
 
         NSApplication.shared.keyWindow?.makeFirstResponder(nil)
@@ -244,6 +318,7 @@ class AppViewModel: ObservableObject {
     }
 
     func deleteFile(url: URL, in group: DuplicateGroup) {
+        cancelSelectionTask()
         guard case .results(var groups) = state else { return }
 
         NSApplication.shared.keyWindow?.makeFirstResponder(nil)
@@ -308,6 +383,7 @@ class AppViewModel: ObservableObject {
     
     /// Undo the last deletion (⌘Z support)
     func undoLastDeletion() {
+        cancelSelectionTask()
         guard let record = deletionHistory.popLast() else { return }
         guard case .results(var groups) = state else { return }
 

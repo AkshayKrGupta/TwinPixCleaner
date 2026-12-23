@@ -93,14 +93,6 @@ public struct ImageQualityInfo: Comparable, Sendable {
 /// for intelligent duplicate resolution.
 public enum ImageQualityEvaluator {
 
-    private static let exifDateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy:MM:dd HH:mm:ss"
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        return formatter
-    }()
-
     /// Format quality tier: RAW (4) > Lossless PNG/TIFF (3) > Modern HEIC (2) > Standard JPEG/WebP (1).
     public static func formatTier(for url: URL) -> Int {
         let ext = url.pathExtension.lowercased()
@@ -199,9 +191,14 @@ public enum ImageQualityEvaluator {
 
             // Prefer EXIF/TIFF capture date over filesystem date (e.g. preserves date when file was copied)
             if let dateString = (exif?[kCGImagePropertyExifDateTimeOriginal] as? String)
-                ?? (tiff?[kCGImagePropertyTIFFDateTime] as? String),
-               let parsedDate = exifDateFormatter.date(from: dateString) {
-                creationDate = parsedDate
+                ?? (tiff?[kCGImagePropertyTIFFDateTime] as? String) {
+                let formatter = DateFormatter()
+                formatter.dateFormat = "yyyy:MM:dd HH:mm:ss"
+                formatter.locale = Locale(identifier: "en_US_POSIX")
+                formatter.timeZone = TimeZone(secondsFromGMT: 0)
+                if let parsedDate = formatter.date(from: dateString) {
+                    creationDate = parsedDate
+                }
             }
         }
 

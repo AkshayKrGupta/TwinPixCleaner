@@ -261,6 +261,30 @@ struct ResultsView: View {
             )
 
             Spacer()
+
+            Button(action: {
+                viewModel.selectAllDuplicatesAcrossAllGroups()
+                DispatchQueue.main.async {
+                    NSApplication.shared.keyWindow?.makeFirstResponder(nil)
+                }
+            }) {
+                HStack(spacing: 6) {
+                    if viewModel.isSelectingAllDuplicates {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(.white)
+                    } else {
+                        Image(systemName: AppConstants.Icons.checkmarkCircle)
+                    }
+                    Text(AppConstants.Strings.selectAllDuplicates)
+                }
+                .font(.system(size: 12, weight: .medium))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+            }
+            .buttonStyle(.frostPrimary)
+            .disabled(viewModel.isSelectingAllDuplicates || currentStats.duplicateCount == 0)
+            .help("Select lower-quality duplicates across every set, keeping the highest-quality copy in each")
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 10)

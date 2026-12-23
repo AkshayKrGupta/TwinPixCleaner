@@ -29,7 +29,7 @@ struct DuplicateGroupRow: View {
                     Button(action: {
                         viewModel.selectAllDuplicates(in: group)
                     }) {
-                        Label(AppConstants.Strings.selectAllDuplicates, systemImage: AppConstants.Icons.checkmarkCircle)
+                        Label(AppConstants.Strings.selectSetDuplicates, systemImage: AppConstants.Icons.checkmarkCircle)
                             .font(.system(size: 12, weight: .medium))
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
