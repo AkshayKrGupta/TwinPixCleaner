@@ -62,7 +62,8 @@ public struct ClassificationSignals: Sendable {
 public enum PhotoClassifier {
 
     /// Bump whenever classification heuristics or thresholds change significantly so disk cache invalidates.
-    public static let classifierVersion = 1
+    /// v2: Restrict ID Photos strictly to ID cards/documents (exclude individual headshots).
+    public static let classifierVersion = 2
 
     /// Threshold for blurry face capture quality (0...1).
     public static let blurryFaceQualityThreshold: Float = 0.25
@@ -80,7 +81,11 @@ public enum PhotoClassifier {
 
     private static let idCardKeywords: Set<String> = [
         "passport", "license", "licence", "driving", "driver", "identity",
-        "national", "government", "republic", "aadhaar", "voter", "citizenship",
+        "national", "government", "republic", "aadhaar", "uidai", "pan card",
+        "permanent account", "income tax", "voter", "citizenship",
+        "student", "college", "university", "school", "employee", "staff",
+        "faculty", "badge", "campus", "enrollment", "enrolment", "roll no",
+        "matric", "id card", "identity card",
         "date of birth", "dob", "expiry", "expires", "issued", "valid thru",
         "id no", "card no", "signature"
     ]
@@ -134,7 +139,8 @@ public enum PhotoClassifier {
             matches.append(BucketMatch(bucket: .screenshot, confidence: confidence, signals: sigs))
         }
 
-        // 2. ID Photos (both ID cards/documents and passport-style headshots)
+        // 2. ID Photos — strictly ID cards/documents (passports, licenses, college/employee/national IDs).
+        // Individual portrait headshots are intentionally excluded here; use the People → Headshots filter for those.
         let hasCardAspect = signals.detectedCardAspectRatios.contains { $0 >= 1.28 && $0 <= 1.78 }
         let idKeywordHits = countKeywordHits(idCardKeywords, in: combinedText)
         let hasMRZ = combinedText.contains("p<") || combinedText.contains("<<")
@@ -153,8 +159,6 @@ public enum PhotoClassifier {
             var sigs = ["id_keywords"]
             if hasMRZ { sigs.append("mrz") }
             matches.append(BucketMatch(bucket: .idPhoto, confidence: 0.76, subtype: .idCard, signals: sigs))
-        } else if signals.faceSummary.isPassportHeadshot {
-            matches.append(BucketMatch(bucket: .idPhoto, confidence: 0.74, subtype: .passportHeadshot, signals: ["centered_headshot"]))
         }
 
         // 3. Receipts & Documents

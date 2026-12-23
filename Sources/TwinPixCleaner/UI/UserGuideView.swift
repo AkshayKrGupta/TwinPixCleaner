@@ -116,7 +116,7 @@ struct UserGuideView: View {
                             .fontWeight(.bold)
                         
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("• **Smart Cleanup Mode**: Switch to **Smart Cleanup** on the dashboard to sort photos in a single local pass into **Screenshots**, **Receipts & Docs**, **Handwritten Notes**, **ID Photos** (cards and headshots), **Blurry & Low Quality**, and **Large Files**.")
+                            Text("• **Smart Cleanup Mode**: Switch to **Smart Cleanup** on the dashboard to sort photos in a single local pass into **Screenshots**, **Receipts & Docs**, **Handwritten Notes**, **ID Photos** (passports, driving licenses, college/employee/national ID cards), **Blurry & Low Quality**, and **Large Files**.")
                             Text("• **People Filters**: Quickly filter by **Has People**, **Solo**, **Group (2+)**, or **Headshots**.")
                             Text("• **Date & Size Filters**: Narrow results by age (3m / 6m / 1y / 2y) and minimum file size in both **Duplicate Cleanup** and **Smart Cleanup**.")
                             Text("• **ID Photo Protection**: Deleting any photo tagged as an ID Photo or more than 20 items at once triggers a confirmation prompt.")

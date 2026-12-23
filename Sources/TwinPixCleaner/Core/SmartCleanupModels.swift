@@ -57,16 +57,12 @@ public enum CleanupBucket: String, CaseIterable, Identifiable, Codable, Hashable
     }
 }
 
-/// Distinguishes ID card/document photos from passport-style headshots under `.idPhoto`.
+/// Subtype for `.idPhoto` bucket matches (kept `Codable`-compatible with existing cache entries).
 public enum IDPhotoSubtype: String, Codable, Hashable, Sendable {
     case idCard
-    case passportHeadshot
 
     public var displayLabel: String {
-        switch self {
-        case .idCard: return "ID Card"
-        case .passportHeadshot: return "Headshot"
-        }
+        "ID Card"
     }
 }
 

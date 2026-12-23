@@ -53,7 +53,7 @@ Unlike traditional duplicate cleaners, TwinPixCleaner can detect visually simila
 ## ✨ Features
 
 - 🔍 **Dual Scanning Modes** - Choose between pure SHA-256 exact hashing or AI-powered Visual Similarity
-- 🗂️ **Smart Cleanup Mode** - Single-pass local scan sorting photos into Screenshots, Receipts & Docs, Handwritten Notes, ID Photos (cards + headshots), Blurry Shots, and Large Files
+- 🗂️ **Smart Cleanup Mode** - Single-pass local scan sorting photos into Screenshots, Receipts & Docs, Handwritten Notes, ID Photos (passports, licenses, college/national ID cards), Blurry Shots, and Large Files
 - 👥 **People & Date/Size Filters** - Instant filters for Has People, Solo, Group (2+), Headshots, Age, and Minimum File Size across views
 - 🧠 **Accelerate & Vision Rev2 Engine** - Uses Apple Vision Rev2 ML feature prints with Accelerate (`vDSP_distancesq`) vector math and transitive Union-Find clustering
 - 😊 **Face-Quality Duplicate Selection** - Visually similar/burst duplicate sets factor in Vision face capture quality so sharp, well-posed portraits are preserved over blurry blinks

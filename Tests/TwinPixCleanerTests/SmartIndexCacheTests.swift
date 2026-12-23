@@ -22,7 +22,7 @@ struct SmartIndexCacheTests {
                 primaryFaceRect: NormalizedRect(x: 0.3, y: 0.4, width: 0.3, height: 0.3)
             ),
             matches: [
-                BucketMatch(bucket: .idPhoto, confidence: 0.8, subtype: .passportHeadshot, signals: ["centered_headshot"])
+                BucketMatch(bucket: .idPhoto, confidence: 0.85, subtype: .idCard, signals: ["card_rect", "id_keywords"])
             ]
         )
 

@@ -110,7 +110,7 @@ You'll see:
 
 Switch to **Smart Cleanup** on the dashboard to analyze a folder or Apple Photos library in a single local pass:
 
-- **Buckets**: **Screenshots**, **Receipts & Docs**, **Handwritten Notes**, **ID Photos** (both ID cards/documents and passport-style headshots), **Blurry & Low Quality**, and **Large Files** (≥ 10 MB).
+- **Buckets**: **Screenshots**, **Receipts & Docs**, **Handwritten Notes**, **ID Photos** (passports, driving licenses, college/employee/national ID cards — individual headshots stay in the **People → Headshots** filter), **Blurry & Low Quality**, and **Large Files** (≥ 10 MB).
 - **People Filters**: Narrow results by **Has People**, **Solo**, **Group (2+)**, or **Headshots**.
 - **Date & Size Filters**: Filter by age (**3m / 6m / 1y / 2y**) and minimum file size (**1 / 5 / 10 / 25 MB**) in both **Duplicate Cleanup** and **Smart Cleanup**.
 - **Face-Quality Duplicate Selection**: In visually similar/burst duplicate sets, "Select Duplicates" and "Select All Duplicates" factor in Vision face capture quality so sharp, well-posed portraits are kept over slightly higher-resolution blurry shots.

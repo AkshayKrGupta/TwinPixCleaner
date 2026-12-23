@@ -83,8 +83,26 @@ struct PhotoClassifierTests {
         #expect(idMatch?.subtype == .idCard)
     }
 
-    @Test("Single centered headshot flags ID Photo (.passportHeadshot)")
-    func testPassportHeadshotClassification() {
+    @Test("College or student ID card keywords flag ID Photo (.idCard)")
+    func testCollegeIDCardClassification() {
+        let signals = ClassificationSignals(
+            hasCameraEXIF: true,
+            sharpnessScore: 0.02,
+            recognizedLines: [
+                line("STATE UNIVERSITY"),
+                line("STUDENT ID CARD"),
+                line("Roll No 2024CS01")
+            ],
+            detectedCardAspectRatios: [1.56]
+        )
+        let matches = PhotoClassifier.classify(signals: signals)
+        let idMatch = matches.first(where: { $0.bucket == .idPhoto })
+        #expect(idMatch != nil)
+        #expect(idMatch?.subtype == .idCard)
+    }
+
+    @Test("Individual centered headshot does NOT flag ID Photo bucket")
+    func testIndividualHeadshotExcludedFromIDPhoto() {
         let face = FaceSummary(
             faceCount: 1,
             captureQuality: 0.78,
@@ -97,9 +115,7 @@ struct PhotoClassifierTests {
             faceSummary: face
         )
         let matches = PhotoClassifier.classify(signals: signals)
-        let idMatch = matches.first(where: { $0.bucket == .idPhoto })
-        #expect(idMatch != nil)
-        #expect(idMatch?.subtype == .passportHeadshot)
+        #expect(!matches.contains(where: { $0.bucket == .idPhoto }))
     }
 
     @Test("Blurry face and large file size trigger their respective buckets")

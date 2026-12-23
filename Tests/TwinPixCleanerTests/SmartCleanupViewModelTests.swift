@@ -36,17 +36,17 @@ struct SmartCleanupViewModelTests {
                 BucketMatch(bucket: .largeFile, confidence: 1.0)
             ]
         )
-        let headshot = IndexedPhoto(
-            url: URL(fileURLWithPath: "/tmp/passport_photo.jpg"),
+        let idCard = IndexedPhoto(
+            url: URL(fileURLWithPath: "/tmp/college_id.jpg"),
             fileSize: 1_500_000,
             creationDate: now,
             sharpnessScore: 0.04,
-            faceSummary: FaceSummary(faceCount: 1, captureQuality: 0.82, isPassportHeadshot: true),
-            matches: [BucketMatch(bucket: .idPhoto, confidence: 0.8, subtype: .passportHeadshot)]
+            faceSummary: FaceSummary(faceCount: 1, captureQuality: 0.72, isPassportHeadshot: false),
+            matches: [BucketMatch(bucket: .idPhoto, confidence: 0.85, subtype: .idCard)]
         )
 
         return SmartCleanupIndex(
-            photos: [screenshot, oldReceipt, groupPhoto, headshot],
+            photos: [screenshot, oldReceipt, groupPhoto, idCard],
             skippedSummary: SkippedSummary(),
             source: .folder(URL(fileURLWithPath: "/tmp"))
         )
@@ -94,7 +94,7 @@ struct SmartCleanupViewModelTests {
     @MainActor
     func testDeletionConfirmationGuard() {
         let vm = SmartCleanupViewModel(index: makeSampleIndex())
-        let idURL = URL(fileURLWithPath: "/tmp/passport_photo.jpg")
+        let idURL = URL(fileURLWithPath: "/tmp/college_id.jpg")
         let shotURL = URL(fileURLWithPath: "/tmp/Screenshot 1.png")
 
         #expect(vm.needsConfirmation(for: [idURL]))
