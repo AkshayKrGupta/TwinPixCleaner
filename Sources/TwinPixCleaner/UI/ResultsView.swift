@@ -11,24 +11,41 @@ struct ResultsView: View {
     @ObservedObject var viewModel: AppViewModel
     let groups: [DuplicateGroup]
     @State private var sortOption: SortOption = .largestFirst
+    @State private var filterCriteria = PhotoFilterCriteria()
     @State private var isAnimatingCheckmark = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var filteredGroups: [DuplicateGroup] {
+        guard filterCriteria.isActive else { return groups }
+        return groups.filter { group in
+            guard filterCriteria.minSize.matches(fileSize: group.fileSize) else {
+                return false
+            }
+            if filterCriteria.age == .all {
+                return true
+            }
+            return group.fileURLs.contains { url in
+                let date = viewModel.getQualityInfo(for: url).creationDate
+                return filterCriteria.age.matches(creationDate: date)
+            }
+        }
+    }
 
     var sortedGroups: [DuplicateGroup] {
         switch sortOption {
         case .largestFirst:
-            return groups.sorted { $0.fileSize > $1.fileSize }
+            return filteredGroups.sorted { $0.fileSize > $1.fileSize }
         case .smallestFirst:
-            return groups.sorted { $0.fileSize < $1.fileSize }
+            return filteredGroups.sorted { $0.fileSize < $1.fileSize }
         case .mostCopies:
-            return groups.sorted { $0.fileURLs.count > $1.fileURLs.count }
+            return filteredGroups.sorted { $0.fileURLs.count > $1.fileURLs.count }
         case .fewestCopies:
-            return groups.sorted { $0.fileURLs.count < $1.fileURLs.count }
+            return filteredGroups.sorted { $0.fileURLs.count < $1.fileURLs.count }
         }
     }
 
     var stats: DuplicateStats {
-        DuplicateStats(groups: groups)
+        DuplicateStats(groups: filteredGroups)
     }
 
     var body: some View {
@@ -42,7 +59,11 @@ struct ResultsView: View {
                     emptyStateView
                 } else {
                     headerBar
-                    resultsList
+                    if filteredGroups.isEmpty {
+                        filteredEmptyStateView
+                    } else {
+                        resultsList
+                    }
                     footerStatsBar
                 }
             }
@@ -227,8 +248,40 @@ struct ResultsView: View {
             summaryStrip
 
             Divider()
+
+            DateAndSizeFilterBar(
+                criteria: $filterCriteria,
+                summaryText: filterCriteria.isActive
+                    ? "Showing \(filteredGroups.count) of \(groups.count) sets"
+                    : nil
+            )
+
+            Divider()
         }
         .background(.ultraThinMaterial)
+    }
+
+    private var filteredEmptyStateView: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "line.3.horizontal.decrease.circle")
+                .font(.system(size: 48, weight: .light))
+                .foregroundColor(.secondary)
+                .accessibilityHidden(true)
+
+            Text("No sets match these filters")
+                .font(.system(size: 20, weight: .semibold))
+
+            Text("Try adjusting the date or minimum file size filter.")
+                .font(.system(size: 13))
+                .foregroundColor(.secondary)
+
+            Button("Clear Filters") {
+                filterCriteria.reset()
+            }
+            .buttonStyle(.frostPrimary)
+            .padding(.top, 4)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var summaryStrip: some View {
