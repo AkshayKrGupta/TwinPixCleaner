@@ -7,9 +7,9 @@ struct DashboardView: View {
     var body: some View {
         GeometryReader { geo in
             ScrollView {
-                VStack(spacing: 16) {
+                VStack(spacing: 24) {
+                    Spacer(minLength: 12)
                     logoSection
-                    aboutSection
                     actionCard
                     Spacer(minLength: 16)
                     footerSection
@@ -63,14 +63,34 @@ struct DashboardView: View {
         }
     }
 
-    private var aboutSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            FeatureBullet(text: "Find exact duplicates & visually similar photos with face-quality selection")
-            FeatureBullet(text: "Smart Cleanup buckets: screenshots, receipts, notes, IDs, blurry & large files")
-            FeatureBullet(text: "Filter by people, date, and size — safe deletion to Trash with Undo")
-        }
-        .padding(20)
-        .frostCard(cornerRadius: 20)
+    private enum DashboardMode: String, CaseIterable, Identifiable {
+        case exact = "Exact Match"
+        case similar = "Visual Similar"
+        case smartCleanup = "Smart Cleanup"
+        var id: String { rawValue }
+    }
+
+    private var selectedDashboardMode: Binding<DashboardMode> {
+        Binding(
+            get: {
+                if viewModel.scanKind == .smartCleanup {
+                    return .smartCleanup
+                }
+                return viewModel.scanMode == .similar ? .similar : .exact
+            },
+            set: { newValue in
+                switch newValue {
+                case .exact:
+                    viewModel.scanKind = .duplicates
+                    viewModel.scanMode = .exact
+                case .similar:
+                    viewModel.scanKind = .duplicates
+                    viewModel.scanMode = .similar
+                case .smartCleanup:
+                    viewModel.scanKind = .smartCleanup
+                }
+            }
+        )
     }
 
     private var actionCard: some View {
@@ -78,108 +98,95 @@ struct DashboardView: View {
             scanModeSection
 
             Divider()
-                .frame(width: 260)
+                .frame(maxWidth: 380)
 
-            VStack(spacing: 12) {
-                Button(action: selectFolder) {
-                    Label(AppConstants.Strings.selectFolder, systemImage: AppConstants.Icons.folderPlus)
-                        .font(.headline)
-                        .padding(.vertical, 12)
-                        .padding(.horizontal, 16)
-                        .frame(width: 280)
+            VStack(spacing: 10) {
+                HStack(spacing: 12) {
+                    Button(action: selectFolder) {
+                        Label("Select Folder", systemImage: AppConstants.Icons.folderPlus)
+                            .font(.headline)
+                            .padding(.vertical, 11)
+                            .padding(.horizontal, 18)
+                            .frame(minWidth: 185)
+                    }
+                    .buttonStyle(.frostPrimary)
+
+                    Button(action: {
+                        viewModel.startPhotosScanning()
+                    }) {
+                        Label("Apple Photos", systemImage: AppConstants.Icons.photoCopies)
+                            .font(.headline)
+                            .padding(.vertical, 11)
+                            .padding(.horizontal, 18)
+                            .frame(minWidth: 185)
+                    }
+                    .buttonStyle(.frostSecondary)
                 }
-                .buttonStyle(.frostPrimary)
 
-                Button(action: {
-                    viewModel.startPhotosScanning()
-                }) {
-                    Label("Scan Apple Photos", systemImage: AppConstants.Icons.photoCopies)
-                        .font(.headline)
-                        .padding(.vertical, 12)
-                        .padding(.horizontal, 16)
-                        .frame(width: 280)
-                }
-                .buttonStyle(.frostPrimary)
-
-                Text(AppConstants.Strings.dragDropPrompt)
+                Text("or drag & drop a folder anywhere")
                     .font(.caption)
                     .foregroundColor(.secondary)
-                    .padding(.top, 4)
+                    .padding(.top, 2)
             }
         }
-        .padding(.vertical, 20)
-        .padding(.horizontal, 32)
+        .padding(.vertical, 26)
+        .padding(.horizontal, 36)
         .frostCard(cornerRadius: 24)
     }
 
     private var scanModeSection: some View {
         VStack(spacing: 12) {
-            Picker("Workflow", selection: $viewModel.scanKind) {
-                Text("Duplicate Cleanup").tag(ScanKind.duplicates)
-                Text("Smart Cleanup").tag(ScanKind.smartCleanup)
+            Picker("Scan Mode", selection: selectedDashboardMode) {
+                ForEach(DashboardMode.allCases) { mode in
+                    Text(mode.rawValue).tag(mode)
+                }
             }
             .pickerStyle(.segmented)
-            .frame(width: 300)
+            .labelsHidden()
+            .frame(width: 390)
 
-            if viewModel.scanKind == .duplicates {
-                Picker("Scan Mode", selection: $viewModel.scanMode) {
-                    ForEach(ScanMode.allCases) { mode in
-                        Text(mode.rawValue).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .frame(width: 300)
-            }
-
-            // Fixed-height helper text so the layout doesn't jump when switching workflows.
-            HStack(spacing: 8) {
+            // Fixed-height single-line description so the card never jumps when switching modes.
+            HStack(spacing: 6) {
                 Image(systemName: helperIconName)
                     .foregroundColor(helperIconColor)
-                    .font(.system(size: 14))
+                    .font(.system(size: 13, weight: .medium))
                     .accessibilityHidden(true)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    if viewModel.scanKind == .smartCleanup {
-                        Text("Find screenshots, receipts, notes, IDs,")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        Text("blurry shots, large files, and people.")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    } else if viewModel.scanMode == .similar {
-                        Text("Finds visually similar images using AI.")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        Text("Face quality picks the sharpest copy.")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    } else {
-                        Text("Finds identical files using fast hashing.")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        Text("100% accurate and reliable.")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                }
-                .frame(height: 32, alignment: .leading)
-                .accessibilityElement(children: .combine)
-
-                Spacer()
+                Text(helperDescription)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
             }
-            .padding(.horizontal, 16)
-            .frame(width: 300)
+            .frame(height: 20)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private var helperDescription: String {
+        switch selectedDashboardMode.wrappedValue {
+        case .exact:
+            return "Fast SHA-256 hashing for bit-for-bit identical files."
+        case .similar:
+            return "Finds visually similar shots & keeps the sharpest face."
+        case .smartCleanup:
+            return "Finds screenshots, receipts, notes, ID cards, blurry & large files."
         }
     }
 
     private var helperIconName: String {
-        if viewModel.scanKind == .smartCleanup { return "sparkles.rectangle.stack" }
-        return viewModel.scanMode == .similar ? "sparkles" : "bolt.fill"
+        switch selectedDashboardMode.wrappedValue {
+        case .exact: return "bolt.fill"
+        case .similar: return "sparkles"
+        case .smartCleanup: return "sparkles.rectangle.stack"
+        }
     }
 
     private var helperIconColor: Color {
-        if viewModel.scanKind == .smartCleanup { return FrostTheme.Colors.brandAlt }
-        return viewModel.scanMode == .similar ? FrostTheme.Colors.brand : FrostTheme.Colors.success
+        switch selectedDashboardMode.wrappedValue {
+        case .exact: return FrostTheme.Colors.success
+        case .similar: return FrostTheme.Colors.brand
+        case .smartCleanup: return FrostTheme.Colors.brandAlt
+        }
     }
 
     private var footerSection: some View {
@@ -235,21 +242,6 @@ struct DashboardView: View {
             if let url = panel.url {
                 viewModel.startScanning(directory: url)
             }
-        }
-    }
-}
-
-/// A checkmark + text row, used by `aboutSection` to list app capabilities.
-private struct FeatureBullet: View {
-    let text: String
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundColor(FrostTheme.Colors.success)
-                .accessibilityHidden(true)
-            Text(text)
-                .font(.body)
         }
     }
 }
