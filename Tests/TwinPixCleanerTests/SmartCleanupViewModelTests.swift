@@ -52,22 +52,29 @@ struct SmartCleanupViewModelTests {
         )
     }
 
-    @Test("Bucket multi-select uses OR within buckets")
+    @Test("Sidebar activeBucket switches cleanly and nil shows all photos")
     @MainActor
-    func testBucketMultiSelectOR() {
+    func testActiveBucketSwitching() {
         let vm = SmartCleanupViewModel(index: makeSampleIndex())
-        vm.toggleBucket(.screenshot)
-        vm.toggleBucket(.receiptDocument)
+        #expect(vm.activeBucket == nil)
+        #expect(vm.filteredPhotos.count == 4)
 
-        let names = Set(vm.filteredPhotos.map(\.url.lastPathComponent))
-        #expect(names == Set(["Screenshot 1.png", "receipt_coffee.jpg"]))
+        vm.selectBucket(.screenshot)
+        #expect(vm.filteredPhotos.map(\.url.lastPathComponent) == ["Screenshot 1.png"])
+        #expect(vm.activeTitle == "Screenshots")
+
+        vm.selectBucket(.receiptDocument)
+        #expect(vm.filteredPhotos.map(\.url.lastPathComponent) == ["receipt_coffee.jpg"])
+
+        vm.selectBucket(nil)
+        #expect(vm.filteredPhotos.count == 4)
     }
 
     @Test("Combining bucket, people, age, and size filters uses AND logic")
     @MainActor
     func testCombinedFiltersAND() {
         let vm = SmartCleanupViewModel(index: makeSampleIndex())
-        vm.toggleBucket(.blurry)
+        vm.selectBucket(.blurry)
         vm.peopleFilter = .group
         vm.filterCriteria = PhotoFilterCriteria(age: .olderThan1Year, minSize: .atLeast10MB)
 
@@ -82,12 +89,27 @@ struct SmartCleanupViewModelTests {
         vm.searchQuery = "coffee"
         #expect(vm.filteredPhotos.map(\.url.lastPathComponent) == ["receipt_coffee.jpg"])
 
-        vm.toggleBucket(.screenshot)
+        vm.selectBucket(.screenshot)
         #expect(vm.filteredPhotos.isEmpty)
 
         vm.clearAllFilters()
         #expect(vm.filteredPhotos.count == 4)
         #expect(!vm.hasActiveFilters)
+    }
+
+    @Test("toggleSelectAllFiltered selects and deselects filtered set cleanly")
+    @MainActor
+    func testToggleSelectAllFiltered() {
+        let vm = SmartCleanupViewModel(index: makeSampleIndex())
+        vm.selectBucket(.screenshot)
+
+        vm.toggleSelectAllFiltered()
+        #expect(vm.areAllFilteredSelected)
+        #expect(vm.selectedFiles.count == 1)
+
+        vm.toggleSelectAllFiltered()
+        #expect(!vm.areAllFilteredSelected)
+        #expect(vm.selectedFiles.isEmpty)
     }
 
     @Test("ID photos and >20 batches trigger deletion confirmation")

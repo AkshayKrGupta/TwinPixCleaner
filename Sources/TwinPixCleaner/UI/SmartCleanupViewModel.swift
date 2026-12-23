@@ -12,11 +12,13 @@ public enum SmartSortOption: String, CaseIterable, Identifiable, Sendable {
     public var id: String { rawValue }
 }
 
-/// Manages filter, sort, selection, and live stats state for Smart Cleanup results.
+/// Manages sidebar navigation, combinable filters, sort, selection, and stats for Smart Cleanup.
 @MainActor
 final class SmartCleanupViewModel: ObservableObject {
     @Published private(set) var index: SmartCleanupIndex
-    @Published var selectedBuckets: Set<CleanupBucket> = []
+    /// Active Smart Cleanup bucket selected in the sidebar (`nil` = All Photos).
+    @Published var activeBucket: CleanupBucket? = nil
+    /// Combinable people filter applied on top of `activeBucket`.
     @Published var peopleFilter: PeopleFilter = .all
     @Published var filterCriteria: PhotoFilterCriteria = PhotoFilterCriteria()
     @Published var searchQuery: String = ""
@@ -32,10 +34,14 @@ final class SmartCleanupViewModel: ObservableObject {
 
     // MARK: - Derived lists & counts
 
+    var activeTitle: String {
+        activeBucket?.displayName ?? "All Photos"
+    }
+
     var filteredPhotos: [IndexedPhoto] {
         let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let matches = index.photos.filter { photo in
-            if !selectedBuckets.isEmpty && photo.buckets.isDisjoint(with: selectedBuckets) {
+            if let bucket = activeBucket, !photo.matches(bucket: bucket) {
                 return false
             }
             if !peopleFilter.matches(faceSummary: photo.faceSummary) {
@@ -70,17 +76,27 @@ final class SmartCleanupViewModel: ObservableObject {
         }.count
     }
 
-    var hasActiveFilters: Bool {
-        !selectedBuckets.isEmpty
-            || peopleFilter != .all
+    var areAllFilteredSelected: Bool {
+        let filtered = filteredPhotos
+        guard !filtered.isEmpty else { return false }
+        return filtered.allSatisfy { selectedFiles.contains($0.url) }
+    }
+
+    var hasActiveSecondaryFilters: Bool {
+        peopleFilter != .all
             || filterCriteria.isActive
             || !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    func bucketCount(for bucket: CleanupBucket) -> Int {
+    var hasActiveFilters: Bool {
+        activeBucket != nil || hasActiveSecondaryFilters
+    }
+
+    /// Count for a sidebar bucket row (`nil` = All Photos), respecting active secondary filters.
+    func bucketCount(for bucket: CleanupBucket?) -> Int {
         let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return index.photos.filter { photo in
-            guard photo.matches(bucket: bucket) else { return false }
+            if let bucket, !photo.matches(bucket: bucket) { return false }
             guard peopleFilter.matches(faceSummary: photo.faceSummary) else { return false }
             guard filterCriteria.matches(fileSize: photo.fileSize, creationDate: photo.creationDate) else { return false }
             if !query.isEmpty && !photo.url.lastPathComponent.lowercased().contains(query) {
@@ -90,11 +106,12 @@ final class SmartCleanupViewModel: ObservableObject {
         }.count
     }
 
+    /// Count for a sidebar People filter row, respecting `activeBucket` and date/size/search filters.
     func peopleCount(for filter: PeopleFilter) -> Int {
         let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return index.photos.filter { photo in
             guard filter.matches(faceSummary: photo.faceSummary) else { return false }
-            if !selectedBuckets.isEmpty && photo.buckets.isDisjoint(with: selectedBuckets) { return false }
+            if let bucket = activeBucket, !photo.matches(bucket: bucket) { return false }
             guard filterCriteria.matches(fileSize: photo.fileSize, creationDate: photo.creationDate) else { return false }
             if !query.isEmpty && !photo.url.lastPathComponent.lowercased().contains(query) {
                 return false
@@ -115,12 +132,8 @@ final class SmartCleanupViewModel: ObservableObject {
 
     // MARK: - Actions
 
-    func toggleBucket(_ bucket: CleanupBucket) {
-        if selectedBuckets.contains(bucket) {
-            selectedBuckets.remove(bucket)
-        } else {
-            selectedBuckets.insert(bucket)
-        }
+    func selectBucket(_ bucket: CleanupBucket?) {
+        activeBucket = bucket
     }
 
     func toggleSelection(for url: URL) {
@@ -135,15 +148,29 @@ final class SmartCleanupViewModel: ObservableObject {
         selectedFiles.formUnion(filteredPhotos.map(\.url))
     }
 
+    func toggleSelectAllFiltered() {
+        let urls = Set(filteredPhotos.map(\.url))
+        guard !urls.isEmpty else { return }
+        if areAllFilteredSelected {
+            selectedFiles.subtract(urls)
+        } else {
+            selectedFiles.formUnion(urls)
+        }
+    }
+
     func clearSelection() {
         selectedFiles.removeAll()
     }
 
-    func clearAllFilters() {
-        selectedBuckets.removeAll()
+    func clearSecondaryFilters() {
         peopleFilter = .all
         filterCriteria.reset()
         searchQuery = ""
+    }
+
+    func clearAllFilters() {
+        activeBucket = nil
+        clearSecondaryFilters()
     }
 
     func removeDeleted(urls: Set<URL>) {
