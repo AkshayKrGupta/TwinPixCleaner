@@ -52,6 +52,7 @@ class AppViewModel: ObservableObject {
     @Published var deletionHistory: [DeletedFileRecord] = []
     @Published var showUndoToast: Bool = false
     @Published var lastDeletionCount: Int = 0
+    @Published var lastDeletionWasPhotos: Bool = false
     @Published var isSelectingAllDuplicates: Bool = false
 
     private var scanTask: Task<Void, Never>?
@@ -251,6 +252,11 @@ class AppViewModel: ObservableObject {
     
     func reset() {
         cancelSelectionTask()
+        undoToastDismissTask?.cancel()
+        showUndoToast = false
+        lastDeletionCount = 0
+        lastDeletionWasPhotos = false
+        deletionHistory.removeAll()
         state = .idle
         selectedFiles.removeAll()
         smartCleanupViewModel = nil
@@ -271,9 +277,16 @@ class AppViewModel: ObservableObject {
     }
     
     /// Selects all duplicates in a group except the highest quality copy.
+    /// For visually similar/burst groups, runs face capture quality evaluation off the main thread
+    /// if not yet cached so per-set selection matches global selection.
     func selectAllDuplicates(in group: DuplicateGroup) {
-        guard group.fileURLs.count > 1,
-              let bestURL = findHighestQualityURL(in: group.fileURLs) else { return }
+        guard group.fileURLs.count > 1 else { return }
+        let needsFace = group.isVisualMatch && group.fileURLs.contains { !faceQualityEvaluatedURLs.contains($0) }
+        if needsFace {
+            selectAllDuplicatesAcrossAllGroups(only: [group])
+            return
+        }
+        guard let bestURL = findHighestQualityURL(in: group.fileURLs, considerFaceQuality: group.isVisualMatch) else { return }
         keepOnly(bestURL, in: group)
     }
 
@@ -362,7 +375,7 @@ class AppViewModel: ObservableObject {
         var nextSelection = selectedFiles
         var bestURLs: Set<URL> = []
         for group in groups where group.fileURLs.count > 1 {
-            guard let bestURL = findHighestQualityURL(in: group.fileURLs) else { continue }
+            guard let bestURL = findHighestQualityURL(in: group.fileURLs, considerFaceQuality: group.isVisualMatch) else { continue }
             bestURLs.insert(bestURL)
             for fileURL in group.fileURLs where fileURL != bestURL {
                 nextSelection.insert(fileURL)
@@ -379,10 +392,11 @@ class AppViewModel: ObservableObject {
         return quality
     }
 
-    func findHighestQualityURL(in urls: [URL]) -> URL? {
+    func findHighestQualityURL(in urls: [URL], considerFaceQuality: Bool = false) -> URL? {
         guard !urls.isEmpty else { return nil }
         guard urls.count > 1 else { return urls.first }
-        return urls.max(by: { getQualityInfo(for: $0) < getQualityInfo(for: $1) })
+        let infos = urls.map { getQualityInfo(for: $0) }
+        return ImageQualityEvaluator.bestQualityURL(in: infos, considerFaceQuality: considerFaceQuality)
     }
     
     func toggleSelection(for url: URL) {
@@ -491,9 +505,10 @@ class AppViewModel: ObservableObject {
     /// Shows the "Moved to Trash · Undo" toast for a few seconds after a deletion.
     /// If a toast is already showing, the new count is added to it (rather than replacing it)
     /// so Undo still restores everything deleted while the toast has been visible.
-    private func presentUndoToast(count: Int) {
+    private func presentUndoToast(count: Int, isPhotos: Bool = false) {
         guard count > 0 else { return }
-        lastDeletionCount = showUndoToast ? lastDeletionCount + count : count
+        lastDeletionCount = (showUndoToast && lastDeletionWasPhotos == isPhotos) ? lastDeletionCount + count : count
+        lastDeletionWasPhotos = isPhotos
         showUndoToast = true
         undoToastDismissTask?.cancel()
         undoToastDismissTask = Task { @MainActor [weak self] in
@@ -521,12 +536,15 @@ class AppViewModel: ObservableObject {
 
         var deletedURLs: Set<URL> = []
         var failedDeletions: [String] = []
+        var deletedAnyPhotos = false
 
         do {
             let results = try FileDeleter.deleteFiles(at: urls)
             for url in urls {
                 if let trashedURL = results[url] {
-                    if let photo = smartVM.photo(for: url) {
+                    if url.scheme == "photos" {
+                        deletedAnyPhotos = true
+                    } else if let photo = smartVM.photo(for: url) {
                         deletionHistory.append(DeletedFileRecord(
                             originalURL: url,
                             trashedURL: trashedURL,
@@ -548,7 +566,7 @@ class AppViewModel: ObservableObject {
         }
 
         smartVM.removeDeleted(urls: deletedURLs)
-        presentUndoToast(count: deletedURLs.count)
+        presentUndoToast(count: deletedURLs.count, isPhotos: deletedAnyPhotos)
     }
 
     /// Undo the last deletion (⌘Z support)

@@ -105,15 +105,21 @@ struct SmartCleanupView: View {
         HStack(spacing: 12) {
             Image(systemName: "checkmark.circle.fill")
                 .foregroundStyle(FrostTheme.Colors.success)
-            Text("Moved \(appViewModel.lastDeletionCount) \(appViewModel.lastDeletionCount == 1 ? "file" : "files") to Trash")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundColor(.white)
-            Button("Undo") {
-                appViewModel.undoLastBatch()
+            if appViewModel.lastDeletionWasPhotos {
+                Text("Moved \(appViewModel.lastDeletionCount) \(appViewModel.lastDeletionCount == 1 ? "item" : "items") to Recently Deleted")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(.white)
+            } else {
+                Text("Moved \(appViewModel.lastDeletionCount) \(appViewModel.lastDeletionCount == 1 ? "file" : "files") to Trash")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(.white)
+                Button("Undo") {
+                    appViewModel.undoLastBatch()
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(FrostTheme.accentGradient)
+                .fontWeight(.semibold)
             }
-            .buttonStyle(.borderless)
-            .foregroundStyle(FrostTheme.accentGradient)
-            .fontWeight(.semibold)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -420,6 +426,8 @@ struct SmartCleanupView: View {
             Divider()
             HStack(spacing: 16) {
                 Button("") {
+                    // Don't hijack Spacebar while the user is typing in the search field.
+                    guard !(NSApplication.shared.keyWindow?.firstResponder is NSTextView) else { return }
                     let previewTargets = smartViewModel.selectedFiles.isEmpty
                         ? smartViewModel.filteredPhotos.map(\.url)
                         : Array(smartViewModel.selectedFiles)

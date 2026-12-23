@@ -59,11 +59,10 @@ public struct ImageQualityInfo: Comparable, Sendable {
     /// Minimum difference in face capture quality (0...1) required to override resolution/size when comparing bursts.
     public static let significantFaceQualityDelta: Float = 0.08
 
-    /// Compares two images to determine which is higher quality.
+    /// Compares two images to determine which is higher quality using a strict weak ordering.
     /// Returns true if `lhs` is lower quality than `rhs` (so `.max()` yields the highest quality).
     ///
     /// Comparison hierarchy:
-    /// 0. Face capture quality (only when both images have faces, resolutions are within 2×, and Δ ≥ 0.08).
     /// 1. Resolution / Pixel count (higher is better).
     /// 2. Color bit depth (e.g. 10/12/16-bit HDR/RAW > 8-bit SDR).
     /// 3. Format tier (RAW / Lossless > Modern HEIC > Legacy Lossy JPEG).
@@ -71,15 +70,10 @@ public struct ImageQualityInfo: Comparable, Sendable {
     /// 5. File size in bytes (larger file preserves higher bitrate / less lossy compression).
     /// 6. Capture/Creation date (older original is preferred over newer copies / exports).
     /// 7. Deterministic tie-breaker by absolute URL string.
+    ///
+    /// Face capture quality is intentionally evaluated at the group level via
+    /// `ImageQualityEvaluator.bestQualityURL(in:considerFaceQuality:)` so `<` remains transitive.
     public static func < (lhs: ImageQualityInfo, rhs: ImageQualityInfo) -> Bool {
-        // 0. Face capture quality for burst/similar portraits of comparable resolution
-        if let qL = lhs.faceCaptureQuality,
-           let qR = rhs.faceCaptureQuality,
-           abs(qL - qR) >= significantFaceQualityDelta,
-           areResolutionsComparable(lhs.pixelCount, rhs.pixelCount) {
-            return qL < qR
-        }
-
         // 1. Resolution / Pixel count
         if lhs.pixelCount != rhs.pixelCount {
             return lhs.pixelCount < rhs.pixelCount
@@ -119,7 +113,7 @@ public struct ImageQualityInfo: Comparable, Sendable {
         return lhs.url.absoluteString > rhs.url.absoluteString
     }
 
-    private static func areResolutionsComparable(_ a: Int64, _ b: Int64) -> Bool {
+    static func areResolutionsComparable(_ a: Int64, _ b: Int64) -> Bool {
         if a == 0 || b == 0 { return true }
         let higher = max(a, b)
         let lower = min(a, b)
@@ -257,10 +251,45 @@ public enum ImageQualityEvaluator {
         FaceQualityAnalyzer.evaluateFaceQuality(url: url)
     }
 
+    /// Selects the highest quality image URL from pre-evaluated quality records.
+    /// When `considerFaceQuality` is true (for visually similar / burst sets), starts from the
+    /// header-quality winner and upgrades to a comparable-resolution (≤2×) photo with a
+    /// meaningfully higher Vision face capture quality (Δ ≥ 0.08).
+    /// This avoids violating `Comparable` transitivity on pairwise fuzzy comparisons.
+    public static func bestQualityURL(
+        in infos: [ImageQualityInfo],
+        considerFaceQuality: Bool = false
+    ) -> URL? {
+        guard !infos.isEmpty else { return nil }
+        guard infos.count > 1 else { return infos.first?.url }
+        guard let headerBest = infos.max() else { return infos.first?.url }
+
+        guard considerFaceQuality, let baseFaceQuality = headerBest.faceCaptureQuality else {
+            return headerBest.url
+        }
+
+        let comparableWithFaces = infos.filter { info in
+            guard let quality = info.faceCaptureQuality else { return false }
+            return ImageQualityInfo.areResolutionsComparable(info.pixelCount, headerBest.pixelCount)
+                && quality >= baseFaceQuality + ImageQualityInfo.significantFaceQualityDelta
+        }
+
+        guard let faceBest = comparableWithFaces.max(by: { lhs, rhs in
+            let qL = lhs.faceCaptureQuality ?? -1
+            let qR = rhs.faceCaptureQuality ?? -1
+            if qL != qR { return qL < qR }
+            return lhs < rhs
+        }) else {
+            return headerBest.url
+        }
+
+        return faceBest.url
+    }
+
     /// Selects the highest quality image URL from a collection.
     public static func bestQualityURL(in urls: [URL]) -> URL? {
         guard !urls.isEmpty else { return nil }
         guard urls.count > 1 else { return urls.first }
-        return urls.map { evaluate(url: $0) }.max()?.url
+        return bestQualityURL(in: urls.map { evaluate(url: $0) }, considerFaceQuality: false)
     }
 }

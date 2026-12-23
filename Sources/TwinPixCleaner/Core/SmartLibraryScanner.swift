@@ -31,19 +31,17 @@ struct SmartLibraryScanner {
             return SmartCleanupIndex(photos: [], skippedSummary: SkippedSummary(), source: .folder(directory))
         }
 
-        let candidates = files.map { url -> Candidate in
-            let quality = ImageQualityEvaluator.evaluate(url: url)
-            let mtime = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-            let isPNG = url.pathExtension.lowercased() == "png"
-            return Candidate(
+        // Defer disk header/EXIF reads to background worker tasks so large folders start showing progress immediately.
+        let candidates = files.map { url in
+            Candidate(
                 url: url,
                 localIdentifier: nil,
                 name: url.lastPathComponent,
-                modificationDate: mtime,
-                creationDate: quality.creationDate,
-                fileSize: quality.fileSize,
+                modificationDate: nil,
+                creationDate: nil,
+                fileSize: 0,
                 isScreenshotMetadata: StillImageEligibility.isScreenshotFile(url),
-                isPNG: isPNG
+                isPNG: url.pathExtension.lowercased() == "png"
             )
         }
 
@@ -211,6 +209,20 @@ struct SmartLibraryScanner {
                 )
             }
 
+            let fileSize: Int64
+            let creationDate: Date?
+            let hasCameraEXIF: Bool
+            if candidate.localIdentifier != nil {
+                fileSize = candidate.fileSize
+                creationDate = candidate.creationDate
+                hasCameraEXIF = !candidate.isScreenshotMetadata
+            } else {
+                let quality = ImageQualityEvaluator.evaluate(url: candidate.url)
+                fileSize = quality.fileSize
+                creationDate = quality.creationDate
+                hasCameraEXIF = quality.hasExif
+            }
+
             guard let cgImage = FaceQualityAnalyzer.decodeThumbnail(
                 for: candidate.url,
                 maxPixel: SmartIndexCache.maxDecodePixelSize
@@ -218,24 +230,17 @@ struct SmartLibraryScanner {
                 return nil
             }
 
-            let hasCameraEXIF: Bool
-            if candidate.localIdentifier != nil {
-                hasCameraEXIF = !candidate.isScreenshotMetadata
-            } else {
-                hasCameraEXIF = ImageQualityEvaluator.evaluate(url: candidate.url).hasExif
-            }
-
             let analysis = PhotoClassifier.analyze(
                 cgImage: cgImage,
                 isScreenshotMetadata: candidate.isScreenshotMetadata,
                 hasCameraEXIF: hasCameraEXIF,
                 isPNG: candidate.isPNG,
-                fileSize: candidate.fileSize
+                fileSize: fileSize
             )
 
             let entry = SmartIndexCache.CachedEntry(
-                fileSize: candidate.fileSize,
-                creationDate: candidate.creationDate,
+                fileSize: fileSize,
+                creationDate: creationDate,
                 sharpnessScore: analysis.sharpnessScore,
                 faceSummary: analysis.faceSummary,
                 matches: analysis.matches
@@ -244,8 +249,8 @@ struct SmartLibraryScanner {
 
             return IndexedPhoto(
                 url: candidate.url,
-                fileSize: candidate.fileSize,
-                creationDate: candidate.creationDate,
+                fileSize: fileSize,
+                creationDate: creationDate,
                 sharpnessScore: analysis.sharpnessScore,
                 faceSummary: analysis.faceSummary,
                 matches: analysis.matches
