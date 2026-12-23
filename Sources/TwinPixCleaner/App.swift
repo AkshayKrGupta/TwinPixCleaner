@@ -25,10 +25,16 @@ struct ContentView: View {
                 switch viewModel.state {
                 case .idle:
                     DashboardView(viewModel: viewModel)
-                case .scanning:
-                    ScanningView(viewModel: viewModel)
+                case .scanning(let kind):
+                    ScanningView(viewModel: viewModel, scanKind: kind)
                 case .results(let groups):
                     ResultsView(viewModel: viewModel, groups: groups)
+                case .smartCleanupResults:
+                    if let smartVM = viewModel.smartCleanupViewModel {
+                        SmartCleanupView(appViewModel: viewModel, smartViewModel: smartVM)
+                    } else {
+                        DashboardView(viewModel: viewModel)
+                    }
                 }
             }
             .frostBackground()

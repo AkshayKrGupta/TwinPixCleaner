@@ -65,9 +65,9 @@ struct DashboardView: View {
 
     private var aboutSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            FeatureBullet(text: "Find exact duplicate images across your Mac")
-            FeatureBullet(text: "Safe deletion - files moved to Trash")
-            FeatureBullet(text: "Multi-select for batch operations")
+            FeatureBullet(text: "Find exact duplicates & visually similar photos with face-quality selection")
+            FeatureBullet(text: "Smart Cleanup buckets: screenshots, receipts, notes, IDs, blurry & large files")
+            FeatureBullet(text: "Filter by people, date, and size — safe deletion to Trash with Undo")
         }
         .padding(20)
         .frostCard(cornerRadius: 20)
@@ -113,28 +113,44 @@ struct DashboardView: View {
     }
 
     private var scanModeSection: some View {
-        VStack(spacing: 10) {
-            Picker("Scan Mode", selection: $viewModel.scanMode) {
-                ForEach(ScanMode.allCases) { mode in
-                    Text(mode.rawValue).tag(mode)
-                }
+        VStack(spacing: 12) {
+            Picker("Workflow", selection: $viewModel.scanKind) {
+                Text("Duplicate Cleanup").tag(ScanKind.duplicates)
+                Text("Smart Cleanup").tag(ScanKind.smartCleanup)
             }
             .pickerStyle(.segmented)
             .frame(width: 300)
 
-            // Fixed-height helper text so the layout doesn't jump when the copy changes with scanMode.
+            if viewModel.scanKind == .duplicates {
+                Picker("Scan Mode", selection: $viewModel.scanMode) {
+                    ForEach(ScanMode.allCases) { mode in
+                        Text(mode.rawValue).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 300)
+            }
+
+            // Fixed-height helper text so the layout doesn't jump when switching workflows.
             HStack(spacing: 8) {
-                Image(systemName: viewModel.scanMode == .similar ? "sparkles" : "bolt.fill")
-                    .foregroundColor(viewModel.scanMode == .similar ? FrostTheme.Colors.brand : FrostTheme.Colors.success)
+                Image(systemName: helperIconName)
+                    .foregroundColor(helperIconColor)
                     .font(.system(size: 14))
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    if viewModel.scanMode == .similar {
+                    if viewModel.scanKind == .smartCleanup {
+                        Text("Find screenshots, receipts, notes, IDs,")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        Text("blurry shots, large files, and people.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    } else if viewModel.scanMode == .similar {
                         Text("Finds visually similar images using AI.")
                             .font(.caption)
                             .foregroundColor(.secondary)
-                        Text("Takes extra time to process.")
+                        Text("Face quality picks the sharpest copy.")
                             .font(.caption)
                             .foregroundColor(.secondary)
                     } else {
@@ -154,6 +170,16 @@ struct DashboardView: View {
             .padding(.horizontal, 16)
             .frame(width: 300)
         }
+    }
+
+    private var helperIconName: String {
+        if viewModel.scanKind == .smartCleanup { return "sparkles.rectangle.stack" }
+        return viewModel.scanMode == .similar ? "sparkles" : "bolt.fill"
+    }
+
+    private var helperIconColor: Color {
+        if viewModel.scanKind == .smartCleanup { return FrostTheme.Colors.brandAlt }
+        return viewModel.scanMode == .similar ? FrostTheme.Colors.brand : FrostTheme.Colors.success
     }
 
     private var footerSection: some View {

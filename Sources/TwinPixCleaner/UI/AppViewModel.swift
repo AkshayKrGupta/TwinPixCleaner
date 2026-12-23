@@ -5,8 +5,9 @@ import Photos
 // actual groups instead of always reporting equal regardless of content.
 enum AppState: Equatable {
     case idle
-    case scanning
+    case scanning(ScanKind)
     case results([DuplicateGroup])
+    case smartCleanupResults
 }
 
 enum ScanMode: String, CaseIterable, Identifiable {
@@ -24,6 +25,8 @@ class AppViewModel: ObservableObject {
     @Published var appError: AppError?
     
     @Published var scanMode: ScanMode = .exact
+    @Published var scanKind: ScanKind = .duplicates
+    @Published var smartCleanupViewModel: SmartCleanupViewModel?
     @Published var showUserGuide: Bool = false
     @Published var lastScanSkippedCount: Int = 0
     @Published var lastScanSkippedSummary: SkippedSummary = SkippedSummary()
@@ -31,12 +34,20 @@ class AppViewModel: ObservableObject {
     
     let quickLookCoordinator = QuickLookCoordinator()
 
+    enum DeletionOrigin {
+        case duplicateGroup(hash: String, fileSize: Int64, allGroupURLs: [URL])
+        case smartCleanup(photo: IndexedPhoto)
+    }
+
     struct DeletedFileRecord {
         let originalURL: URL
         let trashedURL: URL
-        let groupHash: String
-        let groupFileSize: Int64
-        let allGroupURLs: [URL]
+        let origin: DeletionOrigin
+    }
+
+    var isScanning: Bool {
+        if case .scanning = state { return true }
+        return false
     }
     @Published var deletionHistory: [DeletedFileRecord] = []
     @Published var showUndoToast: Bool = false
@@ -53,13 +64,19 @@ class AppViewModel: ObservableObject {
     init() {
         Task.detached(priority: .background) {
             FeaturePrintEngine.pruneCache()
+            SmartIndexCache.pruneCache()
         }
     }
     
     func startScanning(directory: URL) {
+        if scanKind == .smartCleanup {
+            startSmartCleanupScan(directory: directory)
+            return
+        }
         cancelSelectionTask()
-        state = .scanning
+        state = .scanning(.duplicates)
         selectedFiles.removeAll()
+        smartCleanupViewModel = nil
         scanProgress = 0.0
         currentFile = ""
         appError = nil
@@ -93,6 +110,10 @@ class AppViewModel: ObservableObject {
     }
     
     func startPhotosScanning() {
+        if scanKind == .smartCleanup {
+            startPhotosSmartCleanupScan()
+            return
+        }
         let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         if status == .restricted || status == .denied {
             self.appError = .unknown("Apple Photos access denied. Please run the compiled TwinPixCleaner.app bundle instead of 'swift run', and ensure permission is granted in System Settings.")
@@ -100,8 +121,9 @@ class AppViewModel: ObservableObject {
         }
         
         cancelSelectionTask()
-        state = .scanning
+        state = .scanning(.duplicates)
         selectedFiles.removeAll()
+        smartCleanupViewModel = nil
         scanProgress = 0.0
         currentFile = ""
         appError = nil
@@ -144,6 +166,81 @@ class AppViewModel: ObservableObject {
         }
     }
     
+    func startSmartCleanupScan(directory: URL) {
+        cancelSelectionTask()
+        state = .scanning(.smartCleanup)
+        selectedFiles.removeAll()
+        smartCleanupViewModel = nil
+        scanProgress = 0.0
+        currentFile = ""
+        appError = nil
+        lastScanSkippedCount = 0
+        lastScanSkippedSummary = SkippedSummary()
+
+        scanTask = Task { @MainActor in
+            let progressHandler: @MainActor @Sendable (Double, String) -> Void = { progress, file in
+                self.scanProgress = progress
+                self.currentFile = file
+            }
+
+            do {
+                let scanner = SmartLibraryScanner()
+                let index = try await scanner.scanFolder(directory: directory, onProgress: progressHandler)
+                if !Task.isCancelled {
+                    self.smartCleanupViewModel = SmartCleanupViewModel(index: index)
+                    self.lastScanSkippedCount = index.skippedSummary.totalCount
+                    self.lastScanSkippedSummary = index.skippedSummary
+                    self.state = .smartCleanupResults
+                }
+            } catch {
+                if !Task.isCancelled {
+                    self.appError = (error as? AppError) ?? .unknown(error.localizedDescription)
+                    self.state = .idle
+                }
+            }
+        }
+    }
+
+    func startPhotosSmartCleanupScan() {
+        let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        if status == .restricted || status == .denied {
+            self.appError = .unknown("Apple Photos access denied. Please run the compiled TwinPixCleaner.app bundle instead of 'swift run', and ensure permission is granted in System Settings.")
+            return
+        }
+
+        cancelSelectionTask()
+        state = .scanning(.smartCleanup)
+        selectedFiles.removeAll()
+        smartCleanupViewModel = nil
+        scanProgress = 0.0
+        currentFile = ""
+        appError = nil
+        lastScanSkippedCount = 0
+        lastScanSkippedSummary = SkippedSummary()
+
+        scanTask = Task { @MainActor in
+            let progressHandler: @MainActor @Sendable (Double, String) -> Void = { progress, file in
+                self.scanProgress = progress
+                self.currentFile = file
+            }
+
+            let scanner = SmartLibraryScanner()
+            let index = await scanner.scanPhotosLibrary(onProgress: progressHandler)
+            if !Task.isCancelled {
+                let finalStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+                if finalStatus == .restricted || finalStatus == .denied {
+                    self.appError = .unknown("Apple Photos access was denied. Please run the compiled TwinPixCleaner.app bundle and grant permission.")
+                    self.state = .idle
+                } else {
+                    self.smartCleanupViewModel = SmartCleanupViewModel(index: index)
+                    self.lastScanSkippedCount = index.skippedSummary.totalCount
+                    self.lastScanSkippedSummary = index.skippedSummary
+                    self.state = .smartCleanupResults
+                }
+            }
+        }
+    }
+
     func cancelScanning() {
         scanTask?.cancel()
         scanTask = nil
@@ -156,6 +253,7 @@ class AppViewModel: ObservableObject {
         cancelSelectionTask()
         state = .idle
         selectedFiles.removeAll()
+        smartCleanupViewModel = nil
         lastScanSkippedCount = 0
         lastScanSkippedSummary = SkippedSummary()
         showSkippedFilesSheet = false
@@ -316,9 +414,11 @@ class AppViewModel: ObservableObject {
                     deletionHistory.append(DeletedFileRecord(
                         originalURL: url,
                         trashedURL: trashedURL,
-                        groupHash: matchingGroup?.hash ?? "",
-                        groupFileSize: matchingGroup?.fileSize ?? 0,
-                        allGroupURLs: matchingGroup?.fileURLs ?? [url]
+                        origin: .duplicateGroup(
+                            hash: matchingGroup?.hash ?? "",
+                            fileSize: matchingGroup?.fileSize ?? 0,
+                            allGroupURLs: matchingGroup?.fileURLs ?? [url]
+                        )
                     ))
                     deletedCount += 1
                 } else {
@@ -358,9 +458,11 @@ class AppViewModel: ObservableObject {
             deletionHistory.append(DeletedFileRecord(
                 originalURL: url,
                 trashedURL: trashedURL,
-                groupHash: group.hash,
-                groupFileSize: group.fileSize,
-                allGroupURLs: group.fileURLs
+                origin: .duplicateGroup(
+                    hash: group.hash,
+                    fileSize: group.fileSize,
+                    allGroupURLs: group.fileURLs
+                )
             ))
 
             if let index = groups.firstIndex(where: { $0.id == group.id || $0.fileURLs.contains(url) }) {
@@ -411,50 +513,90 @@ class AppViewModel: ObservableObject {
         }
     }
     
+    func deleteSmartCleanupURLs(_ urls: [URL]) {
+        guard case .smartCleanupResults = state, let smartVM = smartCleanupViewModel else { return }
+        guard !urls.isEmpty else { return }
+
+        NSApplication.shared.keyWindow?.makeFirstResponder(nil)
+
+        var deletedURLs: Set<URL> = []
+        var failedDeletions: [String] = []
+
+        do {
+            let results = try FileDeleter.deleteFiles(at: urls)
+            for url in urls {
+                if let trashedURL = results[url] {
+                    if let photo = smartVM.photo(for: url) {
+                        deletionHistory.append(DeletedFileRecord(
+                            originalURL: url,
+                            trashedURL: trashedURL,
+                            origin: .smartCleanup(photo: photo)
+                        ))
+                    }
+                    deletedURLs.insert(url)
+                } else {
+                    failedDeletions.append(url.lastPathComponent)
+                }
+            }
+        } catch {
+            appError = .multipleDeletionsFailed([error.localizedDescription])
+            return
+        }
+
+        if !failedDeletions.isEmpty {
+            appError = .multipleDeletionsFailed(failedDeletions)
+        }
+
+        smartVM.removeDeleted(urls: deletedURLs)
+        presentUndoToast(count: deletedURLs.count)
+    }
+
     /// Undo the last deletion (⌘Z support)
     func undoLastDeletion() {
         cancelSelectionTask()
         guard let record = deletionHistory.popLast() else { return }
-        guard case .results(var groups) = state else { return }
 
         // A manual step-by-step undo invalidates the toast's "undo this whole batch" count.
         if showUndoToast {
             undoToastDismissTask?.cancel()
             showUndoToast = false
         }
-        
+
         do {
             try FileDeleter.restoreFile(from: record.trashedURL, to: record.originalURL)
-            
-            // Re-insert into the matching group or create a new one
-            if let index = groups.firstIndex(where: { $0.hash == record.groupHash }) {
-                var updatedURLs = groups[index].fileURLs
-                if !updatedURLs.contains(record.originalURL) {
-                    updatedURLs.append(record.originalURL)
+
+            switch record.origin {
+            case .smartCleanup(let photo):
+                smartCleanupViewModel?.restorePhoto(photo)
+
+            case .duplicateGroup(let groupHash, let groupFileSize, let allGroupURLs):
+                guard case .results(var groups) = state else { return }
+                if let index = groups.firstIndex(where: { $0.hash == groupHash }) {
+                    var updatedURLs = groups[index].fileURLs
+                    if !updatedURLs.contains(record.originalURL) {
+                        updatedURLs.append(record.originalURL)
+                    }
+                    groups[index] = DuplicateGroup(
+                        hash: groups[index].hash,
+                        fileSize: groups[index].fileSize,
+                        fileURLs: updatedURLs
+                    )
+                } else {
+                    var restoredURLs = allGroupURLs.filter { url in
+                        if url == record.originalURL { return true }
+                        return !deletionHistory.contains(where: { $0.originalURL == url })
+                    }
+                    if !restoredURLs.contains(record.originalURL) {
+                        restoredURLs.append(record.originalURL)
+                    }
+                    groups.append(DuplicateGroup(
+                        hash: groupHash,
+                        fileSize: groupFileSize,
+                        fileURLs: restoredURLs
+                    ))
                 }
-                groups[index] = DuplicateGroup(
-                    hash: groups[index].hash,
-                    fileSize: groups[index].fileSize,
-                    fileURLs: updatedURLs
-                )
-            } else {
-                // Group was removed because remaining count fell below 2.
-                // Reconstruct the group preserving the surviving files and this restored file.
-                var restoredURLs = record.allGroupURLs.filter { url in
-                    if url == record.originalURL { return true }
-                    return !deletionHistory.contains(where: { $0.originalURL == url })
-                }
-                if !restoredURLs.contains(record.originalURL) {
-                    restoredURLs.append(record.originalURL)
-                }
-                groups.append(DuplicateGroup(
-                    hash: record.groupHash,
-                    fileSize: record.groupFileSize,
-                    fileURLs: restoredURLs
-                ))
+                state = .results(groups)
             }
-            
-            state = .results(groups)
         } catch {
             appError = .restorationFailed(record.originalURL, error.localizedDescription)
         }

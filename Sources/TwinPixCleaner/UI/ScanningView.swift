@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ScanningView: View {
     @ObservedObject var viewModel: AppViewModel
+    var scanKind: ScanKind = .duplicates
     @State private var isAnimating = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -21,7 +22,7 @@ struct ScanningView: View {
                 }
             
             VStack(spacing: 12) {
-                Text(AppConstants.Strings.scanningTitle)
+                Text(scanKind == .smartCleanup ? AppConstants.Strings.smartScanningTitle : AppConstants.Strings.scanningTitle)
                     .font(.system(size: 24, weight: .semibold))
                 
                 if !viewModel.currentFile.isEmpty {

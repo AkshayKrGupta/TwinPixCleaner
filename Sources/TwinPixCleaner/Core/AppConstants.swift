@@ -29,6 +29,7 @@ public enum AppConstants {
         public static let dragDropPrompt = "or drag and drop a folder here"
         
         public static let scanningTitle = "Scanning for Duplicates"
+        public static let smartScanningTitle = "Analyzing Photos"
         public static let scanComplete = "%d%% Complete"
         
         public static let deleteSelected = "Delete"

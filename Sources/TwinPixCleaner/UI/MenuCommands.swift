@@ -9,7 +9,7 @@ struct MenuCommands: Commands {
                 viewModel.reset()
             }
             .keyboardShortcut("n", modifiers: .command)
-            .disabled(viewModel.state == .scanning)
+            .disabled(viewModel.isScanning)
         }
 
         CommandGroup(replacing: .undoRedo) {
@@ -30,6 +30,10 @@ struct MenuCommands: Commands {
 
             Button("Clear Similarity Cache") {
                 FeaturePrintEngine.clearCache()
+            }
+
+            Button("Clear Smart Cleanup Cache") {
+                SmartIndexCache.clearCache()
             }
         }
 
