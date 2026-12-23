@@ -136,7 +136,7 @@ struct SmartLibraryScanner {
             return SmartCleanupIndex(photos: [], skippedSummary: initialSkipped, source: source)
         }
 
-        let limit = min(maxConcurrentAnalyses, max(1, ProcessInfo.processInfo.activeProcessorCount))
+        let limit = min(Self.maxConcurrentAnalyses, max(1, ProcessInfo.processInfo.activeProcessorCount))
         let counter = SmartScanCounter()
         var results: [IndexedPhoto?] = Array(repeating: nil, count: total)
         var skippedSummary = initialSkipped
