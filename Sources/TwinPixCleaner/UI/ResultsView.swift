@@ -27,18 +27,8 @@ struct ResultsView: View {
         }
     }
 
-    var totalDuplicates: Int {
-        groups.reduce(0) { $0 + $1.fileURLs.count }
-    }
-
-    var totalSize: Int64 {
-        groups.reduce(0) { $0 + (Int64($1.fileURLs.count) * $1.fileSize) }
-    }
-
-    var potentialSavings: Int64 {
-        groups.reduce(0) { total, group in
-            total + (Int64(group.fileURLs.count - 1) * group.fileSize)
-        }
+    var stats: DuplicateStats {
+        DuplicateStats(groups: groups)
     }
 
     var body: some View {
@@ -233,8 +223,71 @@ struct ResultsView: View {
             .padding(.vertical, 16)
 
             Divider()
+
+            summaryStrip
+
+            Divider()
         }
         .background(.ultraThinMaterial)
+    }
+
+    private var summaryStrip: some View {
+        let currentStats = stats
+        return HStack(spacing: 32) {
+            StatTile(
+                icon: "square.on.square.fill",
+                tint: FrostTheme.Colors.brand,
+                value: "\(currentStats.setCount)",
+                label: currentStats.setsLabel
+            )
+
+            Divider().frame(height: 24)
+
+            StatTile(
+                icon: "photo.fill.on.rectangle.fill",
+                tint: FrostTheme.Colors.brandAlt,
+                value: "\(currentStats.duplicateCount)",
+                label: currentStats.duplicatesLabel
+            )
+            .help("Extra duplicate photos that can be removed (1 copy kept per set)")
+
+            Divider().frame(height: 24)
+
+            StatTile(
+                icon: "arrow.down.circle.fill",
+                tint: FrostTheme.Colors.success,
+                value: ByteCountFormatter.string(fromByteCount: currentStats.potentialSavings, countStyle: .file),
+                label: "Can Be Freed"
+            )
+
+            Spacer()
+
+            Button(action: {
+                viewModel.selectAllDuplicatesAcrossAllGroups()
+                DispatchQueue.main.async {
+                    NSApplication.shared.keyWindow?.makeFirstResponder(nil)
+                }
+            }) {
+                HStack(spacing: 6) {
+                    if viewModel.isSelectingAllDuplicates {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(.white)
+                    } else {
+                        Image(systemName: AppConstants.Icons.checkmarkCircle)
+                    }
+                    Text(AppConstants.Strings.selectAllDuplicates)
+                }
+                .font(.system(size: 12, weight: .medium))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+            }
+            .buttonStyle(.frostPrimary)
+            .disabled(viewModel.isSelectingAllDuplicates || currentStats.duplicateCount == 0)
+            .help("Select lower-quality duplicates across every set, keeping the highest-quality copy in each")
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
     }
 
     private var resultsList: some View {
@@ -265,7 +318,7 @@ struct ResultsView: View {
         VStack(spacing: 0) {
             Divider()
 
-            HStack(spacing: 32) {
+            HStack(spacing: 16) {
                 // Invisible button so Spacebar opens Quick Look even without a visible focus target.
                 Button("") {
                     if !viewModel.selectedFiles.isEmpty {
@@ -277,26 +330,11 @@ struct ResultsView: View {
                 .frame(width: 0, height: 0)
                 .accessibilityHidden(true)
 
-                StatTile(icon: "square.on.square.fill", tint: FrostTheme.Colors.brand, value: "\(groups.count)", label: "Duplicate Groups")
-
-                Divider().frame(height: 24)
-
-                StatTile(icon: "photo.fill.on.rectangle.fill", tint: FrostTheme.Colors.brandAlt, value: "\(totalDuplicates)", label: "Total Duplicates")
-
-                Divider().frame(height: 24)
-
-                StatTile(
-                    icon: "arrow.down.circle.fill",
-                    tint: FrostTheme.Colors.success,
-                    value: ByteCountFormatter.string(fromByteCount: potentialSavings, countStyle: .file),
-                    label: "Can Be Freed"
-                )
-
-                Spacer()
-
                 ThemeToggle()
                     .controlSize(.mini)
                     .frame(width: 150)
+
+                Spacer()
 
                 if !viewModel.selectedFiles.isEmpty {
                     HStack(spacing: 6) {
@@ -310,13 +348,13 @@ struct ResultsView: View {
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.vertical, 12)
+            .padding(.vertical, 10)
             .background(.ultraThinMaterial)
         }
     }
 }
 
-/// A small icon + value + label block, used by `footerStatsBar` to show the group/file/savings counts.
+/// A small icon + value + label block, used by `summaryStrip` to show the set/duplicate/savings counts.
 private struct StatTile: View {
     let icon: String
     let tint: Color
