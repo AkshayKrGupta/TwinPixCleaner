@@ -282,4 +282,76 @@ struct ImageQualityEvaluatorTests {
         #expect(!vm.isSelectingAllDuplicates)
         #expect(vm.selectedFiles == Set([low]))
     }
+
+    @Test("Face capture quality prefers sharper face when resolutions are comparable")
+    func testFaceQualityBeatsSlightlyLargerBlurryFace() {
+        let blurryLarger = ImageQualityInfo(
+            url: URL(fileURLWithPath: "/tmp/blurry.jpg"),
+            pixelWidth: 4000,
+            pixelHeight: 3000,
+            fileSize: 5_000_000,
+            faceCaptureQuality: 0.25
+        )
+        let sharpSlightlySmaller = ImageQualityInfo(
+            url: URL(fileURLWithPath: "/tmp/sharp.jpg"),
+            pixelWidth: 3200,
+            pixelHeight: 2400,
+            fileSize: 3_500_000,
+            faceCaptureQuality: 0.72
+        )
+
+        #expect(blurryLarger < sharpSlightlySmaller)
+        #expect([blurryLarger, sharpSlightlySmaller].max()?.url == sharpSlightlySmaller.url)
+    }
+
+    @Test("Face capture quality does not override a much higher resolution (>2x) copy")
+    func testFaceQualityRespectsHugeResolutionGap() {
+        let hugeRes = ImageQualityInfo(
+            url: URL(fileURLWithPath: "/tmp/huge.jpg"),
+            pixelWidth: 6000,
+            pixelHeight: 4000,
+            fileSize: 10_000_000,
+            faceCaptureQuality: 0.40
+        )
+        let tinyThumb = ImageQualityInfo(
+            url: URL(fileURLWithPath: "/tmp/thumb.jpg"),
+            pixelWidth: 1000,
+            pixelHeight: 750,
+            fileSize: 400_000,
+            faceCaptureQuality: 0.85
+        )
+
+        #expect(tinyThumb < hugeRes)
+    }
+
+    @Test("Small face quality delta falls back to resolution and metadata hierarchy")
+    func testSmallFaceQualityDeltaFallsBack() {
+        let lowerRes = ImageQualityInfo(
+            url: URL(fileURLWithPath: "/tmp/a.jpg"),
+            pixelWidth: 3000,
+            pixelHeight: 2000,
+            fileSize: 3_000_000,
+            faceCaptureQuality: 0.63
+        )
+        let higherRes = ImageQualityInfo(
+            url: URL(fileURLWithPath: "/tmp/b.jpg"),
+            pixelWidth: 4000,
+            pixelHeight: 3000,
+            fileSize: 4_000_000,
+            faceCaptureQuality: 0.60
+        )
+
+        #expect(lowerRes < higherRes)
+    }
+
+    @Test("DuplicateGroup.isVisualMatch distinguishes similar clusters from exact hashes")
+    func testDuplicateGroupIsVisualMatch() {
+        let exact = DuplicateGroup(hash: "a3f5c019e8", fileSize: 100, fileURLs: [])
+        let similarFile = DuplicateGroup(hash: "SIMILAR-1234", fileSize: 100, fileURLs: [])
+        let similarPhoto = DuplicateGroup(hash: "visual-5678", fileSize: 100, fileURLs: [])
+
+        #expect(!exact.isVisualMatch)
+        #expect(similarFile.isVisualMatch)
+        #expect(similarPhoto.isVisualMatch)
+    }
 }

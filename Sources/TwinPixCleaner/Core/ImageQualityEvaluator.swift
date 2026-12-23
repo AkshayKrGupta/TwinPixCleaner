@@ -12,6 +12,8 @@ public struct ImageQualityInfo: Comparable, Sendable {
     public let hasExif: Bool
     public let formatTier: Int
     public let creationDate: Date?
+    /// Optional Vision face capture quality (`0.0...1.0`), populated lazily for visual/burst duplicate groups.
+    public let faceCaptureQuality: Float?
 
     public var pixelCount: Int64 {
         Int64(pixelWidth) * Int64(pixelHeight)
@@ -25,7 +27,8 @@ public struct ImageQualityInfo: Comparable, Sendable {
         bitDepth: Int = 8,
         hasExif: Bool = false,
         formatTier: Int = 0,
-        creationDate: Date? = nil
+        creationDate: Date? = nil,
+        faceCaptureQuality: Float? = nil
     ) {
         self.url = url
         self.pixelWidth = max(0, pixelWidth)
@@ -35,12 +38,32 @@ public struct ImageQualityInfo: Comparable, Sendable {
         self.hasExif = hasExif
         self.formatTier = formatTier
         self.creationDate = creationDate
+        self.faceCaptureQuality = faceCaptureQuality
     }
+
+    /// Returns a copy enriched with a Vision face capture quality score.
+    public func withFaceCaptureQuality(_ quality: Float?) -> ImageQualityInfo {
+        ImageQualityInfo(
+            url: url,
+            pixelWidth: pixelWidth,
+            pixelHeight: pixelHeight,
+            fileSize: fileSize,
+            bitDepth: bitDepth,
+            hasExif: hasExif,
+            formatTier: formatTier,
+            creationDate: creationDate,
+            faceCaptureQuality: quality
+        )
+    }
+
+    /// Minimum difference in face capture quality (0...1) required to override resolution/size when comparing bursts.
+    public static let significantFaceQualityDelta: Float = 0.08
 
     /// Compares two images to determine which is higher quality.
     /// Returns true if `lhs` is lower quality than `rhs` (so `.max()` yields the highest quality).
     ///
     /// Comparison hierarchy:
+    /// 0. Face capture quality (only when both images have faces, resolutions are within 2×, and Δ ≥ 0.08).
     /// 1. Resolution / Pixel count (higher is better).
     /// 2. Color bit depth (e.g. 10/12/16-bit HDR/RAW > 8-bit SDR).
     /// 3. Format tier (RAW / Lossless > Modern HEIC > Legacy Lossy JPEG).
@@ -49,6 +72,14 @@ public struct ImageQualityInfo: Comparable, Sendable {
     /// 6. Capture/Creation date (older original is preferred over newer copies / exports).
     /// 7. Deterministic tie-breaker by absolute URL string.
     public static func < (lhs: ImageQualityInfo, rhs: ImageQualityInfo) -> Bool {
+        // 0. Face capture quality for burst/similar portraits of comparable resolution
+        if let qL = lhs.faceCaptureQuality,
+           let qR = rhs.faceCaptureQuality,
+           abs(qL - qR) >= significantFaceQualityDelta,
+           areResolutionsComparable(lhs.pixelCount, rhs.pixelCount) {
+            return qL < qR
+        }
+
         // 1. Resolution / Pixel count
         if lhs.pixelCount != rhs.pixelCount {
             return lhs.pixelCount < rhs.pixelCount
@@ -86,6 +117,13 @@ public struct ImageQualityInfo: Comparable, Sendable {
 
         // 7. Deterministic tie-breaker (works for both filesystem and photos:// URLs)
         return lhs.url.absoluteString > rhs.url.absoluteString
+    }
+
+    private static func areResolutionsComparable(_ a: Int64, _ b: Int64) -> Bool {
+        if a == 0 || b == 0 { return true }
+        let higher = max(a, b)
+        let lower = min(a, b)
+        return higher <= lower * 2
     }
 }
 
@@ -212,6 +250,11 @@ public enum ImageQualityEvaluator {
             formatTier: formatTier(for: resolvedURL),
             creationDate: creationDate
         )
+    }
+
+    /// Optional Vision face capture quality evaluation (used for visually similar / burst duplicate sets).
+    public static func evaluateFaceQuality(url: URL) -> Float? {
+        FaceQualityAnalyzer.evaluateFaceQuality(url: url)
     }
 
     /// Selects the highest quality image URL from a collection.

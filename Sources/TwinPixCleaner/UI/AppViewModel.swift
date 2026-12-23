@@ -48,6 +48,7 @@ class AppViewModel: ObservableObject {
     private var undoToastDismissTask: Task<Void, Never>?
     private var metadataCache: [URL: String] = [:]
     private var qualityCache: [URL: ImageQualityInfo] = [:]
+    private var faceQualityEvaluatedURLs: Set<URL> = []
 
     init() {
         Task.detached(priority: .background) {
@@ -160,6 +161,7 @@ class AppViewModel: ObservableObject {
         showSkippedFilesSheet = false
         metadataCache.removeAll()
         qualityCache.removeAll()
+        faceQualityEvaluatedURLs.removeAll()
     }
     
     /// Selects all files in a group except the given one (the one to keep).
@@ -177,51 +179,79 @@ class AppViewModel: ObservableObject {
         keepOnly(bestURL, in: group)
     }
 
-    /// Selects lower-quality duplicates across every duplicate set using the exact same
-    /// quality ranking as `selectAllDuplicates(in:)`. Evaluates uncached items off the main
-    /// thread so large Apple Photos or folder scans keep the UI responsive.
-    func selectAllDuplicatesAcrossAllGroups() {
+    /// Selects lower-quality duplicates across every duplicate set (or a filtered subset)
+    /// using the exact same quality ranking as `selectAllDuplicates(in:)`. Evaluates uncached
+    /// items (and face capture quality for visually similar / burst groups) off the main thread
+    /// so large Apple Photos or folder scans keep the UI responsive.
+    func selectAllDuplicatesAcrossAllGroups(only subset: [DuplicateGroup]? = nil) {
         guard case .results(let groups) = state else { return }
-        let eligibleGroups = groups.filter { $0.fileURLs.count > 1 }
-        guard !eligibleGroups.isEmpty else { return }
+        let targetGroups = (subset ?? groups).filter { $0.fileURLs.count > 1 }
+        guard !targetGroups.isEmpty else { return }
 
         cancelSelectionTask()
 
-        var seen = Set<URL>()
-        let uncachedURLs = eligibleGroups
+        var seenHeader = Set<URL>()
+        let uncachedURLs = targetGroups
             .flatMap(\.fileURLs)
-            .filter { qualityCache[$0] == nil && seen.insert($0).inserted }
+            .filter { qualityCache[$0] == nil && seenHeader.insert($0).inserted }
 
-        if uncachedURLs.isEmpty {
-            applyBestQualitySelection(for: eligibleGroups)
+        var seenFace = Set<URL>()
+        let needsFaceURLs = targetGroups
+            .filter(\.isVisualMatch)
+            .flatMap(\.fileURLs)
+            .filter { !faceQualityEvaluatedURLs.contains($0) && seenFace.insert($0).inserted }
+
+        if uncachedURLs.isEmpty && needsFaceURLs.isEmpty {
+            applyBestQualitySelection(for: targetGroups)
             return
         }
 
+        let targetIDs = Set(targetGroups.map(\.id))
         isSelectingAllDuplicates = true
         selectionTask = Task { @MainActor [weak self] in
-            let evaluated = await Self.evaluateQualityBatch(urls: uncachedURLs)
+            let evaluated = await Self.evaluateQualityBatch(
+                headerURLs: uncachedURLs,
+                faceURLs: needsFaceURLs
+            )
 
             guard let self, !Task.isCancelled else { return }
-            for (url, info) in evaluated {
+            for (url, info) in evaluated.headers {
                 self.qualityCache[url] = info
             }
+            for (url, quality) in evaluated.faces {
+                self.faceQualityEvaluatedURLs.insert(url)
+                let base = self.qualityCache[url] ?? ImageQualityEvaluator.evaluate(url: url)
+                self.qualityCache[url] = base.withFaceCaptureQuality(quality)
+            }
             if case .results(let currentGroups) = self.state {
-                self.applyBestQualitySelection(for: currentGroups.filter { $0.fileURLs.count > 1 })
+                let matching = currentGroups.filter { targetIDs.contains($0.id) && $0.fileURLs.count > 1 }
+                self.applyBestQualitySelection(for: matching)
             }
             self.isSelectingAllDuplicates = false
             self.selectionTask = nil
         }
     }
 
-    nonisolated private static func evaluateQualityBatch(urls: [URL]) async -> [URL: ImageQualityInfo] {
-        var results: [URL: ImageQualityInfo] = [:]
-        results.reserveCapacity(urls.count)
-        for (index, url) in urls.enumerated() {
+    nonisolated private static func evaluateQualityBatch(
+        headerURLs: [URL],
+        faceURLs: [URL]
+    ) async -> (headers: [URL: ImageQualityInfo], faces: [URL: Float?]) {
+        var headers: [URL: ImageQualityInfo] = [:]
+        headers.reserveCapacity(headerURLs.count)
+        for (index, url) in headerURLs.enumerated() {
             if Task.isCancelled { break }
-            results[url] = ImageQualityEvaluator.evaluate(url: url)
+            headers[url] = ImageQualityEvaluator.evaluate(url: url)
             if index % 20 == 0 { await Task.yield() }
         }
-        return results
+
+        var faces: [URL: Float?] = [:]
+        faces.reserveCapacity(faceURLs.count)
+        for (index, url) in faceURLs.enumerated() {
+            if Task.isCancelled { break }
+            faces[url] = ImageQualityEvaluator.evaluateFaceQuality(url: url)
+            if index % 5 == 0 { await Task.yield() }
+        }
+        return (headers, faces)
     }
 
     private func cancelSelectionTask() {

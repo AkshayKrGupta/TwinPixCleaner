@@ -316,7 +316,7 @@ struct ResultsView: View {
             Spacer()
 
             Button(action: {
-                viewModel.selectAllDuplicatesAcrossAllGroups()
+                viewModel.selectAllDuplicatesAcrossAllGroups(only: filterCriteria.isActive ? filteredGroups : nil)
                 DispatchQueue.main.async {
                     NSApplication.shared.keyWindow?.makeFirstResponder(nil)
                 }
