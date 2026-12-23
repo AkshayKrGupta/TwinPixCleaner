@@ -418,22 +418,27 @@ class AppViewModel: ObservableObject {
 
         var deletedCount = 0
         var failedDeletions: [String] = []
+        var deletedAnyPhotos = false
 
         do {
             let results = try FileDeleter.deleteFiles(at: urlsToDelete)
 
             for url in urlsToDelete {
                 if let trashedURL = results[url] {
-                    let matchingGroup = groups.first { $0.fileURLs.contains(url) }
-                    deletionHistory.append(DeletedFileRecord(
-                        originalURL: url,
-                        trashedURL: trashedURL,
-                        origin: .duplicateGroup(
-                            hash: matchingGroup?.hash ?? "",
-                            fileSize: matchingGroup?.fileSize ?? 0,
-                            allGroupURLs: matchingGroup?.fileURLs ?? [url]
-                        )
-                    ))
+                    if url.scheme == "photos" {
+                        deletedAnyPhotos = true
+                    } else {
+                        let matchingGroup = groups.first { $0.fileURLs.contains(url) }
+                        deletionHistory.append(DeletedFileRecord(
+                            originalURL: url,
+                            trashedURL: trashedURL,
+                            origin: .duplicateGroup(
+                                hash: matchingGroup?.hash ?? "",
+                                fileSize: matchingGroup?.fileSize ?? 0,
+                                allGroupURLs: matchingGroup?.fileURLs ?? [url]
+                            )
+                        ))
+                    }
                     deletedCount += 1
                 } else {
                     failedDeletions.append(url.lastPathComponent)
@@ -458,7 +463,7 @@ class AppViewModel: ObservableObject {
 
         selectedFiles.removeAll()
         state = .results(groups)
-        presentUndoToast(count: deletedCount)
+        presentUndoToast(count: deletedCount, isPhotos: deletedAnyPhotos)
     }
 
     func deleteFile(url: URL, in group: DuplicateGroup) {
@@ -469,15 +474,18 @@ class AppViewModel: ObservableObject {
 
         do {
             let trashedURL = try FileDeleter.deleteFile(at: url)
-            deletionHistory.append(DeletedFileRecord(
-                originalURL: url,
-                trashedURL: trashedURL,
-                origin: .duplicateGroup(
-                    hash: group.hash,
-                    fileSize: group.fileSize,
-                    allGroupURLs: group.fileURLs
-                )
-            ))
+            let isPhotos = url.scheme == "photos"
+            if !isPhotos {
+                deletionHistory.append(DeletedFileRecord(
+                    originalURL: url,
+                    trashedURL: trashedURL,
+                    origin: .duplicateGroup(
+                        hash: group.hash,
+                        fileSize: group.fileSize,
+                        allGroupURLs: group.fileURLs
+                    )
+                ))
+            }
 
             if let index = groups.firstIndex(where: { $0.id == group.id || $0.fileURLs.contains(url) }) {
                 let updatedURLs = groups[index].fileURLs.filter { $0 != url }
@@ -496,7 +504,7 @@ class AppViewModel: ObservableObject {
 
             selectedFiles.remove(url)
             state = .results(groups)
-            presentUndoToast(count: 1)
+            presentUndoToast(count: 1, isPhotos: isPhotos)
         } catch {
             appError = .deletionFailed(url, error.localizedDescription)
         }

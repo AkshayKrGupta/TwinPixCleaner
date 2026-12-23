@@ -40,13 +40,23 @@ struct SmartCleanupView: View {
 
             // Floating bottom slot: Selection Action Bar (priority) or Undo Toast
             if !smartViewModel.selectedFiles.isEmpty {
-                floatingSelectionBar
-                    .padding(.bottom, 20)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                FloatingSelectionBar(
+                    selectedCount: smartViewModel.selectedFiles.count,
+                    selectedBytes: smartViewModel.selectedBytes,
+                    warningBadge: smartViewModel.selectedIDPhotoCount > 0 ? "\(smartViewModel.selectedIDPhotoCount) ID" : nil,
+                    onClear: { smartViewModel.clearSelection() },
+                    onDelete: { requestDelete(Array(smartViewModel.selectedFiles)) }
+                )
+                .padding(.bottom, 20)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             } else if appViewModel.showUndoToast {
-                undoToast
-                    .padding(.bottom, 20)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                FloatingUndoToast(
+                    count: appViewModel.lastDeletionCount,
+                    isPhotos: appViewModel.lastDeletionWasPhotos,
+                    onUndo: { appViewModel.undoLastBatch() }
+                )
+                .padding(.bottom, 20)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: isSidebarVisible)
@@ -268,7 +278,11 @@ struct SmartCleanupView: View {
             .help("Filter by Date or Size")
             .accessibilityLabel("Filter by Date or Size")
             .popover(isPresented: $showFilterPopover, arrowEdge: .bottom) {
-                filterPopoverContent
+                DateSizeFilterPopoverContent(
+                    criteria: $smartViewModel.filterCriteria,
+                    hasAdditionalFilters: smartViewModel.hasActiveSecondaryFilters,
+                    onReset: { smartViewModel.clearSecondaryFilters() }
+                )
             }
 
             // Sort Menu
@@ -313,56 +327,6 @@ struct SmartCleanupView: View {
         .padding(.horizontal, 14)
         .frame(height: 54)
         .background(.ultraThinMaterial)
-    }
-
-    private var filterPopoverContent: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("Filters")
-                    .font(.system(size: 13, weight: .semibold))
-                Spacer()
-                if smartViewModel.hasActiveSecondaryFilters {
-                    Button("Reset") {
-                        smartViewModel.clearSecondaryFilters()
-                    }
-                    .buttonStyle(.borderless)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(FrostTheme.Colors.brand)
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                Label("Date", systemImage: "calendar")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(.secondary)
-
-                Picker("Date", selection: $smartViewModel.filterCriteria.age) {
-                    ForEach(AgeFilter.allCases) { option in
-                        Text(option.rawValue).tag(option)
-                    }
-                }
-                .pickerStyle(.menu)
-                .labelsHidden()
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                Label("Minimum Size", systemImage: "internaldrive")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(.secondary)
-
-                Picker("Minimum Size", selection: $smartViewModel.filterCriteria.minSize) {
-                    ForEach(MinSizeFilter.allCases) { option in
-                        Text(option.rawValue).tag(option)
-                    }
-                }
-                .pickerStyle(.menu)
-                .labelsHidden()
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-        .padding(16)
-        .frame(width: 220)
     }
 
     // MARK: - Main Grid & Calm Empty States
@@ -486,102 +450,6 @@ struct SmartCleanupView: View {
         case .none:
             return ("photo", .secondary, "No Photos", "Try starting a new scan.")
         }
-    }
-
-    // MARK: - Floating Selection Bar & Undo Toast
-
-    private var floatingSelectionBar: some View {
-        HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text("\(smartViewModel.selectedFiles.count) selected")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(.white)
-                    .monospacedDigit()
-                Text(ByteCountFormatter.string(fromByteCount: smartViewModel.selectedBytes, countStyle: .file))
-                    .font(.system(size: 11))
-                    .foregroundColor(.white.opacity(0.75))
-                    .monospacedDigit()
-            }
-
-            if smartViewModel.selectedIDPhotoCount > 0 {
-                HStack(spacing: 4) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 11))
-                    Text("\(smartViewModel.selectedIDPhotoCount) ID")
-                        .font(.system(size: 11, weight: .semibold))
-                        .monospacedDigit()
-                }
-                .foregroundColor(FrostTheme.Colors.warning)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(FrostTheme.Colors.warning.opacity(0.18))
-                .clipShape(Capsule())
-            }
-
-            Divider()
-                .frame(height: 24)
-                .overlay(Color.white.opacity(0.2))
-
-            Button("Clear") {
-                smartViewModel.clearSelection()
-            }
-            .buttonStyle(.plain)
-            .font(.system(size: 12, weight: .medium))
-            .foregroundColor(.white.opacity(0.85))
-
-            Button {
-                requestDelete(Array(smartViewModel.selectedFiles))
-            } label: {
-                Label("Delete", systemImage: AppConstants.Icons.trash)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 7)
-                    .background(FrostTheme.Colors.destructive)
-                    .clipShape(Capsule())
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 10)
-        .background(.ultraThickMaterial)
-        .environment(\.colorScheme, .dark)
-        .clipShape(Capsule())
-        .overlay(
-            Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
-        )
-        .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
-    }
-
-    private var undoToast: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(FrostTheme.Colors.success)
-            if appViewModel.lastDeletionWasPhotos {
-                Text("Moved \(appViewModel.lastDeletionCount) \(appViewModel.lastDeletionCount == 1 ? "item" : "items") to Recently Deleted")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(.white)
-            } else {
-                Text("Moved \(appViewModel.lastDeletionCount) \(appViewModel.lastDeletionCount == 1 ? "file" : "files") to Trash")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(.white)
-                Button("Undo") {
-                    appViewModel.undoLastBatch()
-                }
-                .buttonStyle(.borderless)
-                .foregroundStyle(FrostTheme.accentGradient)
-                .fontWeight(.semibold)
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(.ultraThickMaterial)
-        .environment(\.colorScheme, .dark)
-        .clipShape(Capsule())
-        .overlay(
-            Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
-        )
-        .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
     }
 
     // MARK: - Keyboard Shortcuts & Confirmation

@@ -12,7 +12,9 @@ struct ResultsView: View {
     let groups: [DuplicateGroup]
     @State private var sortOption: SortOption = .largestFirst
     @State private var filterCriteria = PhotoFilterCriteria()
+    @State private var showFilterPopover = false
     @State private var isAnimatingCheckmark = false
+    @AppStorage("appTheme") private var currentTheme: AppTheme = .system
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var filteredGroups: [DuplicateGroup] {
@@ -48,92 +50,242 @@ struct ResultsView: View {
         DuplicateStats(groups: filteredGroups)
     }
 
-    var body: some View {
-        ZStack {
-            VStack(spacing: 0) {
-                if viewModel.lastScanSkippedCount > 0 {
-                    skippedFilesBanner
-                }
+    private var selectedBytes: Int64 {
+        let selected = viewModel.selectedFiles
+        var total: Int64 = 0
+        for group in groups {
+            for url in group.fileURLs where selected.contains(url) {
+                total += group.fileSize
+            }
+        }
+        return total
+    }
 
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            VStack(spacing: 0) {
                 if groups.isEmpty {
                     emptyStateView
                 } else {
-                    headerBar
+                    toolbar
+                    Divider()
                     if filteredGroups.isEmpty {
                         filteredEmptyStateView
                     } else {
                         resultsList
                     }
-                    footerStatsBar
                 }
             }
 
-            if viewModel.showUndoToast {
-                VStack {
-                    Spacer()
-                    undoToast
-                        .padding(.bottom, groups.isEmpty ? 24 : 84)
-                }
+            keyboardShortcuts
+
+            // Floating bottom slot: Selection Action Bar (priority) or Undo Toast
+            if !viewModel.selectedFiles.isEmpty {
+                FloatingSelectionBar(
+                    selectedCount: viewModel.selectedFiles.count,
+                    selectedBytes: selectedBytes,
+                    onClear: { viewModel.selectedFiles.removeAll() },
+                    onDelete: { viewModel.deleteSelectedFiles() }
+                )
+                .padding(.bottom, 20)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if viewModel.showUndoToast {
+                FloatingUndoToast(
+                    count: viewModel.lastDeletionCount,
+                    isPhotos: viewModel.lastDeletionWasPhotos,
+                    onUndo: { viewModel.undoLastBatch() }
+                )
+                .padding(.bottom, 20)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(.easeOut(duration: 0.25), value: viewModel.showUndoToast)
+        .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.82), value: viewModel.selectedFiles.isEmpty)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: viewModel.showUndoToast)
         .sheet(isPresented: $viewModel.showSkippedFilesSheet) {
             SkippedFilesSheetView(summary: viewModel.lastScanSkippedSummary)
         }
     }
 
-    private var undoToast: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(FrostTheme.Colors.success)
-            Text("Moved \(viewModel.lastDeletionCount) \(viewModel.lastDeletionCount == 1 ? "file" : "files") to Trash")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundColor(.white)
-            Button("Undo") {
-                viewModel.undoLastBatch()
-            }
-            .buttonStyle(.borderless)
-            .foregroundStyle(FrostTheme.accentGradient)
-            .fontWeight(.semibold)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(.ultraThickMaterial)
-        .environment(\.colorScheme, .dark)
-        .clipShape(Capsule())
-        .shadow(color: .black.opacity(0.3), radius: 8, y: 2)
-    }
+    // MARK: - Unified Slim Toolbar (matches SmartCleanupView)
 
-    private var skippedFilesBanner: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "info.circle.fill")
-                .foregroundColor(FrostTheme.Colors.brand)
-            Text("\(viewModel.lastScanSkippedCount) \(viewModel.lastScanSkippedCount == 1 ? "item" : "items") skipped during scan (iCloud / non-photo items)")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(.secondary)
-            
-            Spacer()
-            
-            Button {
-                viewModel.showSkippedFilesSheet = true
-            } label: {
+    private var toolbar: some View {
+        let currentStats = stats
+        let savingsText = ByteCountFormatter.string(fromByteCount: currentStats.potentialSavings, countStyle: .file)
+
+        return HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Duplicate Analysis")
+                    .font(.system(size: 16, weight: .semibold))
+                    .lineLimit(1)
+
                 HStack(spacing: 4) {
-                    Text("View Details")
-                    Image(systemName: "arrow.up.right.square")
+                    Text("\(currentStats.setCount) \(currentStats.setCount == 1 ? "set" : "sets")")
+                    Text("·")
+                    Text("\(currentStats.duplicateCount) \(currentStats.duplicateCount == 1 ? "duplicate" : "duplicates")")
+                    Text("·")
+                    Text("\(savingsText) to free")
                 }
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: 11))
+                .foregroundColor(.secondary)
+                .monospacedDigit()
+                .lineLimit(1)
+            }
+
+            Spacer(minLength: 8)
+
+            if viewModel.lastScanSkippedCount > 0 {
+                Button {
+                    viewModel.showSkippedFilesSheet = true
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "info.circle.fill")
+                            .font(.system(size: 11))
+                            .foregroundStyle(FrostTheme.Colors.warning)
+                            .accessibilityHidden(true)
+                        Text("\(viewModel.lastScanSkippedCount) skipped")
+                            .font(.system(size: 11, weight: .medium))
+                            .monospacedDigit()
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(Color.primary.opacity(0.06))
+                    .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help("Inspect skipped iCloud or non-still items")
+            }
+
+            // Filter Popover (Date + Min Size)
+            Button {
+                showFilterPopover.toggle()
+            } label: {
+                Image(systemName: filterCriteria.isActive
+                      ? "line.3.horizontal.decrease.circle.fill"
+                      : "line.3.horizontal.decrease.circle")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(filterCriteria.isActive ? FrostTheme.Colors.brand : .primary)
+                    .frame(width: 28, height: 28)
+            }
+            .buttonStyle(.plain)
+            .help("Filter by Date or Size")
+            .accessibilityLabel("Filter by Date or Size")
+            .popover(isPresented: $showFilterPopover, arrowEdge: .bottom) {
+                DateSizeFilterPopoverContent(criteria: $filterCriteria)
+            }
+
+            // Sort Menu
+            Menu {
+                ForEach(SortOption.allCases, id: \.self) { option in
+                    Button {
+                        sortOption = option
+                    } label: {
+                        if sortOption == option {
+                            Label(option.rawValue, systemImage: "checkmark")
+                        } else {
+                            Text(option.rawValue)
+                        }
+                    }
+                }
+            } label: {
+                Image(systemName: "arrow.up.arrow.down")
+                    .font(.system(size: 13, weight: .medium))
+                    .frame(width: 28, height: 28)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Sort Duplicate Sets")
+            .accessibilityLabel("Sort Duplicate Sets")
+
+            // Appearance Menu (compact alternative to full footer bar)
+            Menu {
+                ForEach(AppTheme.allCases) { theme in
+                    Button {
+                        currentTheme = theme
+                    } label: {
+                        if currentTheme == theme {
+                            Label(theme.rawValue, systemImage: "checkmark")
+                        } else {
+                            Text(theme.rawValue)
+                        }
+                    }
+                }
+            } label: {
+                Image(systemName: "circle.lefthalf.filled")
+                    .font(.system(size: 13, weight: .medium))
+                    .frame(width: 28, height: 28)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Appearance")
+            .accessibilityLabel("Appearance")
+
+            // Select All Duplicates
+            Button {
+                viewModel.selectAllDuplicatesAcrossAllGroups(only: filterCriteria.isActive ? filteredGroups : nil)
+                DispatchQueue.main.async {
+                    NSApplication.shared.keyWindow?.makeFirstResponder(nil)
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    if viewModel.isSelectingAllDuplicates {
+                        ProgressView()
+                            .controlSize(.mini)
+                            .tint(.white)
+                    } else {
+                        Image(systemName: AppConstants.Icons.checkmarkCircle)
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    Text(AppConstants.Strings.selectAllDuplicates)
+                        .font(.system(size: 12, weight: .medium))
+                }
+                .padding(.horizontal, 11)
+                .padding(.vertical, 5)
+            }
+            .buttonStyle(.frostPrimary)
+            .disabled(viewModel.isSelectingAllDuplicates || currentStats.duplicateCount == 0)
+            .help("Keep the highest-quality copy in each set (using face quality for similar shots)")
+
+            // New Scan
+            Button(AppConstants.Strings.newScan) {
+                viewModel.reset()
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 16)
+        .frame(height: 54)
         .background(.ultraThinMaterial)
     }
 
+    // MARK: - Results List & Empty States
+
+    private var resultsList: some View {
+        ScrollView {
+            LazyVStack(spacing: 16) {
+                ForEach(sortedGroups) { group in
+                    DuplicateGroupRow(viewModel: viewModel, group: group)
+                }
+            }
+            .padding(20)
+            .padding(.bottom, viewModel.selectedFiles.isEmpty && !viewModel.showUndoToast ? 24 : 84)
+        }
+        .focusable()
+        .onDeleteCommand {
+            if !viewModel.selectedFiles.isEmpty {
+                viewModel.deleteSelectedFiles()
+            }
+        }
+        .onAppear {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                NSApplication.shared.keyWindow?.makeFirstResponder(nil)
+            }
+        }
+    }
+
     private var emptyStateView: some View {
-        VStack(spacing: 24) {
+        VStack(spacing: 20) {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 64, weight: .light))
                 .foregroundStyle(FrostTheme.Colors.success)
@@ -148,121 +300,23 @@ struct ResultsView: View {
 
             VStack(spacing: 8) {
                 Text(AppConstants.Strings.noDuplicatesFound)
-                    .font(.system(size: 28, weight: .semibold))
+                    .font(.system(size: 26, weight: .semibold))
                 Text(AppConstants.Strings.noDuplicatesDesc)
-                    .font(.system(size: 15))
+                    .font(.system(size: 14))
                     .foregroundColor(.secondary)
             }
 
-            Button("Scan Another Folder") {
+            Button(AppConstants.Strings.newScan) {
                 viewModel.reset()
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .padding(.top, 8)
+            .buttonStyle(.frostPrimary)
+            .padding(.top, 4)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var headerBar: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 16) {
-                if let iconImage = loadAppIcon() {
-                    Image(nsImage: iconImage)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(width: 48, height: 48)
-                        .shadow(radius: 2)
-                } else {
-                    Image(systemName: "photo.stack.fill")
-                        .font(.system(size: 28, weight: .medium))
-                        .foregroundStyle(FrostTheme.accentGradient)
-                }
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("TwinPixCleaner")
-                        .font(.system(size: 22, weight: .semibold))
-                    Text("Duplicate Analysis")
-                        .font(.system(size: 13))
-                        .foregroundColor(.secondary)
-                }
-
-                Spacer()
-
-                HStack(spacing: 8) {
-                    Image(systemName: "arrow.up.arrow.down")
-                        .font(.system(size: 12))
-                        .foregroundColor(.secondary)
-
-                    Picker("Sort", selection: $sortOption) {
-                        ForEach(SortOption.allCases, id: \.self) { option in
-                            Text(option.rawValue).tag(option)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .frame(width: 150)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(Color.primary.opacity(0.06))
-                .cornerRadius(8)
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.white.opacity(0.2), lineWidth: 0.5))
-
-                HStack(spacing: 12) {
-                    if !viewModel.selectedFiles.isEmpty {
-                        Button(action: {
-                            viewModel.selectedFiles.removeAll()
-                        }) {
-                            Text("Clear Selection")
-                                .font(.system(size: 13, weight: .medium))
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-
-                        Button(action: {
-                            viewModel.deleteSelectedFiles()
-                        }) {
-                            Label("\(AppConstants.Strings.deleteSelected) \(viewModel.selectedFiles.count)", systemImage: AppConstants.Icons.trash)
-                                .font(.system(size: 13, weight: .medium))
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 8)
-                        }
-                        .buttonStyle(.frostPrimary)
-                    }
-
-                    Button {
-                        viewModel.reset()
-                    } label: {
-                        Text(AppConstants.Strings.newScan)
-                            .font(.system(size: 13, weight: .medium))
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 16)
-
-            Divider()
-
-            summaryStrip
-
-            Divider()
-
-            DateAndSizeFilterBar(
-                criteria: $filterCriteria,
-                summaryText: filterCriteria.isActive
-                    ? "Showing \(filteredGroups.count) of \(groups.count) sets"
-                    : nil
-            )
-
-            Divider()
-        }
-        .background(.ultraThinMaterial)
-    }
-
     private var filteredEmptyStateView: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 14) {
             Image(systemName: "line.3.horizontal.decrease.circle")
                 .font(.system(size: 48, weight: .light))
                 .foregroundColor(.secondary)
@@ -271,11 +325,11 @@ struct ResultsView: View {
             Text("No sets match these filters")
                 .font(.system(size: 20, weight: .semibold))
 
-            Text("Try adjusting the date or minimum file size filter.")
+            Text("Try adjusting the Date or Minimum Size filter.")
                 .font(.system(size: 13))
                 .foregroundColor(.secondary)
 
-            Button("Clear Filters") {
+            Button("Reset Filters") {
                 filterCriteria.reset()
             }
             .buttonStyle(.frostPrimary)
@@ -284,152 +338,26 @@ struct ResultsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var summaryStrip: some View {
-        let currentStats = stats
-        return HStack(spacing: 32) {
-            StatTile(
-                icon: "square.on.square.fill",
-                tint: FrostTheme.Colors.brand,
-                value: "\(currentStats.setCount)",
-                label: currentStats.setsLabel
-            )
+    // MARK: - Keyboard Shortcuts
 
-            Divider().frame(height: 24)
-
-            StatTile(
-                icon: "photo.fill.on.rectangle.fill",
-                tint: FrostTheme.Colors.brandAlt,
-                value: "\(currentStats.duplicateCount)",
-                label: currentStats.duplicatesLabel
-            )
-            .help("Extra duplicate photos that can be removed (1 copy kept per set)")
-
-            Divider().frame(height: 24)
-
-            StatTile(
-                icon: "arrow.down.circle.fill",
-                tint: FrostTheme.Colors.success,
-                value: ByteCountFormatter.string(fromByteCount: currentStats.potentialSavings, countStyle: .file),
-                label: "Can Be Freed"
-            )
-
-            Spacer()
-
-            Button(action: {
-                viewModel.selectAllDuplicatesAcrossAllGroups(only: filterCriteria.isActive ? filteredGroups : nil)
-                DispatchQueue.main.async {
-                    NSApplication.shared.keyWindow?.makeFirstResponder(nil)
-                }
-            }) {
-                HStack(spacing: 6) {
-                    if viewModel.isSelectingAllDuplicates {
-                        ProgressView()
-                            .controlSize(.small)
-                            .tint(.white)
-                    } else {
-                        Image(systemName: AppConstants.Icons.checkmarkCircle)
-                    }
-                    Text(AppConstants.Strings.selectAllDuplicates)
-                }
-                .font(.system(size: 12, weight: .medium))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-            }
-            .buttonStyle(.frostPrimary)
-            .disabled(viewModel.isSelectingAllDuplicates || currentStats.duplicateCount == 0)
-            .help("Select lower-quality duplicates across every set, keeping the highest-quality copy in each")
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 10)
-    }
-
-    private var resultsList: some View {
-        ScrollView {
-            LazyVStack(spacing: 16) {
-                ForEach(sortedGroups) { group in
-                    DuplicateGroupRow(viewModel: viewModel, group: group)
-                }
-            }
-            .padding(20)
-            .padding(.bottom, 60) // Space for the fixed footer bar
-        }
-        .focusable()
-        .onDeleteCommand {
-            if !viewModel.selectedFiles.isEmpty {
-                viewModel.deleteSelectedFiles()
-            }
-        }
-        .onAppear {
-            // Ensure the view can receive keyboard events
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                NSApplication.shared.keyWindow?.makeFirstResponder(nil)
-            }
-        }
-    }
-
-    private var footerStatsBar: some View {
-        VStack(spacing: 0) {
-            Divider()
-
-            HStack(spacing: 16) {
-                // Invisible button so Spacebar opens Quick Look even without a visible focus target.
-                Button("") {
-                    if !viewModel.selectedFiles.isEmpty {
-                        viewModel.toggleQuickLook(for: Array(viewModel.selectedFiles))
-                    }
-                }
-                .keyboardShortcut(.space, modifiers: [])
-                .opacity(0)
-                .frame(width: 0, height: 0)
-                .accessibilityHidden(true)
-
-                ThemeToggle()
-                    .controlSize(.mini)
-                    .frame(width: 150)
-
-                Spacer()
-
+    private var keyboardShortcuts: some View {
+        Group {
+            Button("") {
                 if !viewModel.selectedFiles.isEmpty {
-                    HStack(spacing: 6) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 12))
-                            .foregroundStyle(FrostTheme.Colors.brand)
-                        Text("\(viewModel.selectedFiles.count) selected")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(.secondary)
-                    }
+                    viewModel.toggleQuickLook(for: Array(viewModel.selectedFiles))
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 10)
-            .background(.ultraThinMaterial)
-        }
-    }
-}
+            .keyboardShortcut(.space, modifiers: [])
 
-/// A small icon + value + label block, used by `summaryStrip` to show the set/duplicate/savings counts.
-private struct StatTile: View {
-    let icon: String
-    let tint: Color
-    let value: String
-    let label: String
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: icon)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(tint)
-                .symbolRenderingMode(.hierarchical)
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text(value)
-                    .font(.system(size: 15, weight: .semibold))
-                Text(label)
-                    .font(.system(size: 11))
-                    .foregroundColor(.secondary)
+            Button("") {
+                if !viewModel.selectedFiles.isEmpty {
+                    viewModel.selectedFiles.removeAll()
+                }
             }
+            .keyboardShortcut(.escape, modifiers: [])
         }
-        .accessibilityElement(children: .combine)
+        .opacity(0)
+        .frame(width: 0, height: 0)
+        .accessibilityHidden(true)
     }
 }
