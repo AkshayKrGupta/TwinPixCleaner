@@ -114,10 +114,13 @@ You'll see:
 - Sort dropdown menu
 - Delete/New Scan buttons
 
-**Footer Bar (Bottom):**
-- **Duplicate Groups**: Number of sets found
-- **Total Duplicates**: Total duplicate files
+**Summary Strip (Top):**
+- **Duplicate Sets**: Number of sets found
+- **Duplicate Photos**: Extra duplicate copies found (excluding 1 kept copy per set)
 - **Can Be Freed**: Potential disk space savings
+
+**Footer Bar (Bottom):**
+- **Theme Toggle**: Switch between System, Light, and Dark mode
 - **Selection Counter**: Number of files selected
 
 ### Duplicate Groups
