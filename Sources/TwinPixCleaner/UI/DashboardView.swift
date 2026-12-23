@@ -98,29 +98,29 @@ struct DashboardView: View {
             scanModeSection
 
             Divider()
-                .frame(maxWidth: 380)
+                .frame(maxWidth: 400)
 
-            VStack(spacing: 10) {
-                HStack(spacing: 12) {
-                    Button(action: selectFolder) {
-                        Label("Select Folder", systemImage: AppConstants.Icons.folderPlus)
-                            .font(.headline)
-                            .padding(.vertical, 11)
-                            .padding(.horizontal, 18)
-                            .frame(minWidth: 185)
-                    }
-                    .buttonStyle(.frostPrimary)
+            VStack(spacing: 12) {
+                HStack(spacing: 14) {
+                    SourceTileButton(
+                        title: "Folder",
+                        subtitle: "Choose a folder or drive",
+                        icon: AppConstants.Icons.folderPlus,
+                        tint: FrostTheme.Colors.brand,
+                        accessibilityHint: "Opens a folder picker to start scanning",
+                        action: selectFolder
+                    )
 
-                    Button(action: {
-                        viewModel.startPhotosScanning()
-                    }) {
-                        Label("Apple Photos", systemImage: AppConstants.Icons.photoCopies)
-                            .font(.headline)
-                            .padding(.vertical, 11)
-                            .padding(.horizontal, 18)
-                            .frame(minWidth: 185)
-                    }
-                    .buttonStyle(.frostSecondary)
+                    SourceTileButton(
+                        title: "Apple Photos",
+                        subtitle: "Scan your Photos library",
+                        icon: AppConstants.Icons.photoCopies,
+                        tint: FrostTheme.Colors.brandAlt,
+                        accessibilityHint: "Starts scanning your Apple Photos library",
+                        action: {
+                            viewModel.startPhotosScanning()
+                        }
+                    )
                 }
 
                 Text("or drag & drop a folder anywhere")
@@ -132,6 +132,13 @@ struct DashboardView: View {
         .padding(.vertical, 26)
         .padding(.horizontal, 36)
         .frostCard(cornerRadius: 24)
+        .overlay(
+            RoundedRectangle(cornerRadius: 24)
+                .strokeBorder(
+                    isTargeted ? FrostTheme.Colors.brand.opacity(0.75) : .clear,
+                    style: StrokeStyle(lineWidth: 2, dash: [6, 4])
+                )
+        )
     }
 
     private var scanModeSection: some View {
@@ -243,5 +250,117 @@ struct DashboardView: View {
                 viewModel.startScanning(directory: url)
             }
         }
+    }
+}
+
+/// Equal-weight, Apple-inspired interactive source tile with clear resting contrast,
+/// tinted SF Symbol badge, hover lift/accent ring, and tactile press feedback.
+private struct SourceTileButton: View {
+    let title: String
+    let subtitle: String
+    let icon: String
+    let tint: Color
+    let accessibilityHint: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 10) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [tint.opacity(0.22), tint.opacity(0.10)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 44, height: 44)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(tint.opacity(0.25), lineWidth: 0.75)
+                        )
+
+                    Image(systemName: icon)
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(tint)
+                        .symbolRenderingMode(.hierarchical)
+                        .accessibilityHidden(true)
+                }
+
+                VStack(spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(.primary)
+
+                    Text(subtitle)
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .frame(width: 192, height: 118)
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(SourceTileButtonStyle(tint: tint))
+        .accessibilityLabel(title)
+        .accessibilityHint(accessibilityHint)
+    }
+}
+
+private struct SourceTileButtonStyle: ButtonStyle {
+    let tint: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        SourceTileButtonBody(configuration: configuration, tint: tint)
+    }
+}
+
+private struct SourceTileButtonBody: View {
+    let configuration: ButtonStyle.Configuration
+    let tint: Color
+    @State private var isHovering = false
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var surfaceFill: Color {
+        if configuration.isPressed {
+            return tint.opacity(colorScheme == .dark ? 0.20 : 0.14)
+        }
+        if isHovering {
+            return tint.opacity(colorScheme == .dark ? 0.14 : 0.09)
+        }
+        return colorScheme == .dark ? Color.white.opacity(0.06) : Color.white.opacity(0.68)
+    }
+
+    private var borderColor: Color {
+        if configuration.isPressed {
+            return tint.opacity(0.85)
+        }
+        if isHovering {
+            return tint.opacity(0.60)
+        }
+        return colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08)
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        configuration.label
+            .background(shape.fill(surfaceFill))
+            .overlay(
+                shape.strokeBorder(borderColor, lineWidth: isHovering || configuration.isPressed ? 1.5 : 1)
+            )
+            .shadow(
+                color: (isHovering || configuration.isPressed)
+                    ? tint.opacity(colorScheme == .dark ? 0.28 : 0.18)
+                    : Color.black.opacity(colorScheme == .dark ? 0.25 : 0.06),
+                radius: configuration.isPressed ? 4 : (isHovering ? 12 : 5),
+                y: configuration.isPressed ? 1 : (isHovering ? 5 : 2)
+            )
+            .offset(y: reduceMotion ? 0 : (isHovering && !configuration.isPressed ? -1.5 : 0))
+            .scaleEffect(reduceMotion ? 1.0 : (configuration.isPressed ? 0.97 : 1.0))
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: isHovering)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
+            .onHover { isHovering = $0 }
     }
 }
