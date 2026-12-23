@@ -12,7 +12,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/macOS-13.0+-blue.svg" alt="macOS 13.0+">
   <img src="https://img.shields.io/badge/Swift-6.0-orange.svg" alt="Swift 6.0">
-  <img src="https://img.shields.io/badge/version-2.3.0-green.svg" alt="Version 2.3.0">
+  <img src="https://img.shields.io/badge/version-2.3.1-green.svg" alt="Version 2.3.1">
   <img src="https://img.shields.io/badge/License-Apache%202.0-blue.svg" alt="License: Apache-2.0">
 </p>
 
@@ -139,10 +139,10 @@ Since this app is open-source and not notarized by Apple, macOS Gatekeeper may s
 ### Understanding Results
 
 The results view shows:
-- **Duplicate Groups**: Sets of identical or visually similar images
+- **Duplicate Sets**: Sets of identical or visually similar images
+- **Duplicate Photos**: Extra duplicate copies found (excluding 1 kept copy per set)
+- **Can Be Freed**: Potential disk space you can free up
 - **File Size**: Size of each duplicate file
-- **Copies**: Number of duplicates found
-- **Potential Savings**: Space you can free up
 - **Skipped Items Warning**: Click **"View Details"** to inspect skipped iCloud or non-photo files
 
 ### Sorting Options
@@ -157,7 +157,8 @@ Use the sort dropdown to prioritize:
 
 - **Single Click**: Select/deselect one file
 - **"Keep This" Button**: Instantly keeps the chosen photo and flags all other copies in that set for deletion
-- **"Select All Duplicates"**: Automatically evaluates image quality, preserves the best copy, and selects all duplicate copies for deletion
+- **"Select Duplicates" (per set)**: Evaluates image quality inside that set, preserves the best copy, and selects the remaining copies for deletion
+- **"Select All Duplicates" (top summary strip)**: Runs the same quality-based selection across every duplicate set in one go
 - **Delete Key**: Delete all selected files
 - **Spacebar / Eye Icon**: Open native Quick Look preview
 - **Hover**: View file details (name, path, dimensions, metadata, size)

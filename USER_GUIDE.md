@@ -124,7 +124,7 @@ You'll see:
 - **Theme Toggle**: Switch between System, Light, and Dark mode
 - **Selection Counter**: Number of files selected
 
-### Duplicate Groups
+### Duplicate Sets
 
 Each group shows:
 - **Group Header**: "Duplicate Set" with file size, copy count, and a **Select Duplicates** button for that set
