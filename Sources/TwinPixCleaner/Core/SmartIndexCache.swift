@@ -30,13 +30,18 @@ public enum SmartIndexCache {
 
     static let maxDecodePixelSize = 1024
 
-    static func cacheDirectory() throws -> URL {
-        let base = try FileManager.default.url(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask,
-            appropriateFor: nil,
-            create: true
-        )
+    static func cacheDirectory(baseDirectory: URL? = nil) throws -> URL {
+        let base: URL
+        if let baseDirectory {
+            base = baseDirectory
+        } else {
+            base = try FileManager.default.url(
+                for: .applicationSupportDirectory,
+                in: .userDomainMask,
+                appropriateFor: nil,
+                create: true
+            )
+        }
         let dir = base
             .appendingPathComponent("TwinPixCleaner", isDirectory: true)
             .appendingPathComponent("smart-index", isDirectory: true)
@@ -48,22 +53,22 @@ public enum SmartIndexCache {
         "\(contentKey)|smart-v\(version)|\(maxDecodePixelSize)"
     }
 
-    static func cacheFileURL(forCacheKey key: String) throws -> URL {
+    static func cacheFileURL(forCacheKey key: String, baseDirectory: URL? = nil) throws -> URL {
         let digest = SHA256.hash(data: Data(key.utf8))
         let name = digest.map { String(format: "%02x", $0) }.joined() + ".json"
-        return try cacheDirectory().appendingPathComponent(name, isDirectory: false)
+        return try cacheDirectory(baseDirectory: baseDirectory).appendingPathComponent(name, isDirectory: false)
     }
 
-    public static func load(cacheKey: String) -> CachedEntry? {
-        guard let fileURL = try? cacheFileURL(forCacheKey: cacheKey),
+    public static func load(cacheKey: String, baseDirectory: URL? = nil) -> CachedEntry? {
+        guard let fileURL = try? cacheFileURL(forCacheKey: cacheKey, baseDirectory: baseDirectory),
               let data = try? Data(contentsOf: fileURL) else {
             return nil
         }
         return try? JSONDecoder().decode(CachedEntry.self, from: data)
     }
 
-    public static func store(_ entry: CachedEntry, cacheKey: String) {
-        guard let fileURL = try? cacheFileURL(forCacheKey: cacheKey),
+    public static func store(_ entry: CachedEntry, cacheKey: String, baseDirectory: URL? = nil) {
+        guard let fileURL = try? cacheFileURL(forCacheKey: cacheKey, baseDirectory: baseDirectory),
               let data = try? JSONEncoder().encode(entry) else {
             return
         }
@@ -79,8 +84,8 @@ public enum SmartIndexCache {
     }
 
     @discardableResult
-    public static func clearCache() -> Bool {
-        guard let dir = try? cacheDirectory() else { return false }
+    public static func clearCache(baseDirectory: URL? = nil) -> Bool {
+        guard let dir = try? cacheDirectory(baseDirectory: baseDirectory) else { return false }
         do {
             try FileManager.default.removeItem(at: dir)
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -90,8 +95,8 @@ public enum SmartIndexCache {
         }
     }
 
-    public static func pruneCache(maxAgeDays: Int = 30) {
-        guard let dir = try? cacheDirectory() else { return }
+    public static func pruneCache(maxAgeDays: Int = 30, baseDirectory: URL? = nil) {
+        guard let dir = try? cacheDirectory(baseDirectory: baseDirectory) else { return }
         let cutoff = Date().addingTimeInterval(-Double(maxAgeDays * 24 * 3600))
         guard let files = try? FileManager.default.contentsOfDirectory(
             at: dir,
