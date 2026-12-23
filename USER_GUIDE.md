@@ -3,10 +3,11 @@
 ## Table of Contents
 1. [Getting Started](#getting-started)
 2. [Scanning for Duplicates](#scanning-for-duplicates)
-3. [Reviewing Results](#reviewing-results)
-4. [Deleting Duplicates](#deleting-duplicates)
-5. [Tips & Best Practices](#tips--best-practices)
-6. [Troubleshooting](#troubleshooting)
+3. [Smart Cleanup & Filters](#smart-cleanup--filters)
+4. [Reviewing Results](#reviewing-results)
+5. [Deleting Duplicates](#deleting-duplicates)
+6. [Tips & Best Practices](#tips--best-practices)
+7. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -102,6 +103,19 @@ You'll see:
 - Medium folders (100-1,000 files): Under a minute
 - Large folders (1,000-10,000 files): 1-5 minutes
 - Very large folders (10,000+ files): 5-15 minutes
+
+---
+
+## Smart Cleanup & Filters
+
+Switch to **Smart Cleanup** on the dashboard to analyze a folder or Apple Photos library in a single local pass:
+
+- **Buckets**: **Screenshots**, **Receipts & Docs**, **Handwritten Notes**, **ID Photos** (both ID cards/documents and passport-style headshots), **Blurry & Low Quality**, and **Large Files** (≥ 10 MB).
+- **People Filters**: Narrow results by **Has People**, **Solo**, **Group (2+)**, or **Headshots**.
+- **Date & Size Filters**: Filter by age (**3m / 6m / 1y / 2y**) and minimum file size (**1 / 5 / 10 / 25 MB**) in both **Duplicate Cleanup** and **Smart Cleanup**.
+- **Face-Quality Duplicate Selection**: In visually similar/burst duplicate sets, "Select Duplicates" and "Select All Duplicates" factor in Vision face capture quality so sharp, well-posed portraits are kept over slightly higher-resolution blurry shots.
+- **Safety Guardrail**: Deleting any **ID Photo** or more than **20 items** at once triggers a confirmation dialog.
+- **Privacy & Cache**: Smart Cleanup caches only category tags, sharpness scores, face counts/capture quality, and basic file metadata (`0o600` permissions) — raw OCR text is never stored on disk. Clear it anytime via **Help → Clear Smart Cleanup Cache**.
 
 ---
 

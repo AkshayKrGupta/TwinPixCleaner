@@ -111,6 +111,20 @@ struct UserGuideView: View {
                     }
                     
                     GuideSection {
+                        Text("Smart Cleanup & Filters")
+                            .font(.title2)
+                            .fontWeight(.bold)
+                        
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("• **Smart Cleanup Mode**: Switch to **Smart Cleanup** on the dashboard to sort photos in a single local pass into **Screenshots**, **Receipts & Docs**, **Handwritten Notes**, **ID Photos** (cards and headshots), **Blurry & Low Quality**, and **Large Files**.")
+                            Text("• **People Filters**: Quickly filter by **Has People**, **Solo**, **Group (2+)**, or **Headshots**.")
+                            Text("• **Date & Size Filters**: Narrow results by age (3m / 6m / 1y / 2y) and minimum file size in both **Duplicate Cleanup** and **Smart Cleanup**.")
+                            Text("• **ID Photo Protection**: Deleting any photo tagged as an ID Photo or more than 20 items at once triggers a confirmation prompt.")
+                        }
+                        .font(.subheadline)
+                    }
+                    
+                    GuideSection {
                         Text("Skipped Items & iCloud")
                             .font(.title2)
                             .fontWeight(.bold)
@@ -118,7 +132,7 @@ struct UserGuideView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("• **iCloud Photos**: Photos stored exclusively in iCloud are skipped to protect your internet bandwidth and avoid filling your local disk storage.")
                             Text("• **View Details**: Click 'View Details' on the top banner after a scan to see a categorized breakdown of skipped iCloud items and non-still media.")
-                            Text("• **Clear Similarity Cache**: Use **Help ➔ Clear Similarity Cache** in the macOS menu bar to free disk space taken by cached feature prints.")
+                            Text("• **Clear Caches**: Use **Help ➔ Clear Similarity Cache** or **Clear Smart Cleanup Cache** in the macOS menu bar to free disk space. Raw OCR text is never stored on disk.")
                         }
                         .font(.subheadline)
                     }
