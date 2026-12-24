@@ -5,8 +5,8 @@
 </p>
 
 <p align="center">
-  <strong>AI-powered duplicate photo cleaner for macOS with visual similarity detection.</strong><br>
-  Find and remove duplicate images to free up disk space
+  <strong>AI-powered duplicate finder & smart photo cleaner for macOS.</strong><br>
+  Find duplicate, visually similar, and clutter photos to free up disk space
 </p>
 
 <p align="center">
@@ -19,55 +19,61 @@
 ---
 
 <p align="center">
-  <img width="900" alt="TwinPixCleaner-Screenshot-1" src="assets/TwinPixCleaner-Screenshot-1.png" />
+  <img width="900" alt="TwinPixCleaner Home Page" src="assets/TwinPixCleaner-SS-HomePage.png" />
   <br>
-  <em>Choose folders or Apple Photos to detect duplicate and visually similar images using Apple Vision intelligence.</em>
+  <em>Choose Exact Match, Visual Similar, or Smart Cleanup — then scan any folder or your Apple Photos library.</em>
 </p>
 
  
 
-AI-Powered (Apple Vision Intelligence powered) duplicate photo cleaner for macOS.
+Built with SwiftUI, Apple Vision, and Accelerate — 100% local and offline.
 
-Find:
-* Exact duplicate Photos
-* Visually similar images
-* Burst shots
-* Duplicate screenshots
-* Large unused images
-
-Built with SwiftUI + Apple Vision Framework.
+Find & clean up:
+* Exact duplicate photos & visually similar burst shots
+* Screenshots, receipts & documents, and handwritten notes
+* ID cards (passports, driving licenses, college/national IDs)
+* Blurry / low-quality shots and large space-hogging files
+* Photos with people (Has People, Solo, Group 2+, Headshots)
 
 ## 🎯 Why TwinPixCleaner
-Unlike traditional duplicate cleaners, TwinPixCleaner can detect visually similar images even when:
-- filenames differ
-- resolutions change
-- images are cropped
-- screenshots are edited
+Unlike traditional duplicate cleaners, TwinPixCleaner detects visually similar images even when filenames differ, resolutions change, images are cropped, or screenshots are edited — and organizes everyday clutter in a single local pass.
 
 <p align="center">
-  <img width="900" alt="TwinPixCleaner-Screenshot-2" src="assets/TwinPixCleaner-Screenshot-2.png" />
+  <img width="900" alt="TwinPixCleaner Duplicate Analysis" src="assets/TwinPixCleaner-SS-DuplicateAnalysis.png" />
   <br>
-  <em>Automatically group exact duplicates and similar images for fast and efficient cleanup.</em>
+  <em>Streamlined Duplicate Analysis toolbar with Visual Match badges, face-quality selection, and side-by-side comparison.</em>
+</p>
+
+<p align="center">
+  <img width="900" alt="TwinPixCleaner Smart Cleanup" src="assets/TwinPixCleaner-SS-SmartCleanup.png" />
+  <br>
+  <em>Smart Cleanup pairs a collapsible Apple Photos–style sidebar with clean photo tiles and combinable People filters.</em>
+</p>
+
+<p align="center">
+  <img width="900" alt="TwinPixCleaner Date and Size Filters" src="assets/TwinPixCleaner-SS-filters.png" />
+  <br>
+  <em>Unified Date and Minimum Size filter popover available across both Duplicate Analysis and Smart Cleanup.</em>
 </p>
 
 ## ✨ Features
 
-- 🔍 **Dual Scanning Modes** - Choose between pure SHA-256 exact hashing or AI-powered Visual Similarity
+- 🔍 **Three Scanning Modes** - Choose between **Exact Match** (SHA-256), **Visual Similar** (Vision Rev2 + face quality), or **Smart Cleanup**
 - 🗂️ **Smart Cleanup Mode** - Single-pass local scan sorting photos into Screenshots, Receipts & Docs, Handwritten Notes, ID Photos (passports, licenses, college/national ID cards), Blurry Shots, and Large Files
 - 👥 **People & Date/Size Filters** - Instant filters for Has People, Solo, Group (2+), Headshots, Age, and Minimum File Size across views
 - 🧠 **Accelerate & Vision Rev2 Engine** - Uses Apple Vision Rev2 ML feature prints with Accelerate (`vDSP_distancesq`) vector math and transitive Union-Find clustering
 - 😊 **Face-Quality Duplicate Selection** - Visually similar/burst duplicate sets factor in Vision face capture quality so sharp, well-posed portraits are preserved over blurry blinks
 - 📸 **Apple Photos Integration** - Securely scan your entire macOS/iCloud Photos library via native PhotoKit
 - 📋 **Transparent Skipped Files Inspector** - Interactive details sheet categorizing skipped assets (iCloud-only items, non-still videos/GIFs, unreadable files) with search and clipboard export
-- ⚡ **Persistent Similarity Cache** - ML feature prints are cached to disk for instant subsequent scans, with automatic startup pruning and a manual clear command
+- ⚡ **Persistent Local Caches** - ML feature prints and `0o600` metadata-only Smart Cleanup results are cached to disk (zero raw OCR text stored), with automatic startup pruning and manual clear commands
 - 🎯 **100% Accurate** - Finds exact duplicates safely, or visually identical variations
 - 🛡️ **Smart Quality-Based Selection** - 1-click "Select All Duplicates" intelligently retains the highest-quality photo in each group and flags lower-quality copies for deletion, with manual "Keep This" override
-- 🗑️ **Safe Deletion & Undo** - Files moved to Trash or Photos "Recently Deleted" Album; an on-screen Undo toast and ⌘Z both restore them instantly
-- ✅ **Multi-Select** - Select multiple images for batch deletion
-- 👁️ **Native Quick Look** - Press Spacebar for instant, full-resolution interactive previews
-- 📊 **Smart Sorting** - Sort by size or number of copies
-- 🧊 **Frost Glass UI** - Stunning, interactive native macOS interface with dark mode support, tinted to match your macOS accent color
-- ⌨️ **Keyboard Shortcuts** - ⌘N for new scan, Delete to remove files, ⌘Z to undo, Spacebar for Quick Look
+- 🗑️ **Safe Deletion & Undo** - Local files move to Trash with instant Toast & ⌘Z Undo; Apple Photos items move to the native "Recently Deleted" album (plus confirmation prompts for ID Cards and `>20` item batches)
+- ✅ **Multi-Select & Floating Action Bar** - Select multiple images for batch deletion from a sleek bottom Frost capsule
+- 👁️ **Native Quick Look & Context Menus** - Press Spacebar for full-resolution previews or right-click for Quick Look, Reveal in Finder, and quick actions
+- 📊 **Smart Sorting** - Sort by size, copy count, date, or filename
+- 🧊 **Frost Glass UI** - Native macOS interface with Dark and Light Mode support, tinted to match your macOS accent color
+- ⌨️ **Keyboard Shortcuts** - ⌘N for new scan, ⌘A select all, ⌘F search, Esc clear/cancel, Spacebar Quick Look, Delete to remove, and ⌘Z undo
 - ♿ **Accessible** - Full VoiceOver support, Full Keyboard Access, and Reduce Motion honored throughout
 - 🔒 **Privacy First** - All processing happens locally, no data leaves your Mac
 
