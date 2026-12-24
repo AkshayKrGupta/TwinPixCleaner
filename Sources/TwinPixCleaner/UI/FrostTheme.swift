@@ -125,26 +125,78 @@ public struct FrostBackgroundModifier: ViewModifier {
 
 public struct FrostPrimaryButtonStyle: ButtonStyle {
     public func makeBody(configuration: Configuration) -> some View {
+        FrostPrimaryButtonBody(configuration: configuration)
+    }
+}
+
+private struct FrostPrimaryButtonBody: View {
+    let configuration: ButtonStyle.Configuration
+    @State private var isHovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
         configuration.label
             .background(FrostTheme.accentGradient)
+            .brightness(configuration.isPressed ? -0.06 : (isHovering && isEnabled ? 0.05 : 0))
             .foregroundColor(.white)
             .clipShape(Capsule())
-            .shadow(color: .black.opacity(0.15), radius: configuration.isPressed ? 4 : 8, y: configuration.isPressed ? 2 : 4)
-            .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
-            .animation(.easeOut(duration: 0.2), value: configuration.isPressed)
+            .shadow(
+                color: FrostTheme.Colors.brand.opacity(configuration.isPressed ? 0.18 : (isHovering && isEnabled ? 0.32 : 0.22)),
+                radius: configuration.isPressed ? 4 : (isHovering && isEnabled ? 10 : 7),
+                y: configuration.isPressed ? 2 : 4
+            )
+            .opacity(isEnabled ? 1.0 : 0.55)
+            .scaleEffect(reduceMotion ? 1.0 : (configuration.isPressed ? 0.98 : 1.0))
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: configuration.isPressed)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: isHovering)
+            .onHover { isHovering = $0 }
     }
 }
 
 public struct FrostSecondaryButtonStyle: ButtonStyle {
     public func makeBody(configuration: Configuration) -> some View {
+        FrostSecondaryButtonBody(configuration: configuration)
+    }
+}
+
+private struct FrostSecondaryButtonBody: View {
+    let configuration: ButtonStyle.Configuration
+    @State private var isHovering = false
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
         configuration.label
-            .background(.ultraThinMaterial)
+            .background(
+                Capsule().fill(
+                    configuration.isPressed
+                        ? Color.primary.opacity(colorScheme == .dark ? 0.16 : 0.12)
+                        : (isHovering && isEnabled
+                            ? Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.08)
+                            : Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.05))
+                )
+            )
             .foregroundColor(.primary)
-            .clipShape(Capsule())
-            .overlay(Capsule().strokeBorder(.white.opacity(0.3), lineWidth: 1))
-            .shadow(color: .black.opacity(0.1), radius: configuration.isPressed ? 2 : 4, y: configuration.isPressed ? 1 : 2)
-            .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
-            .animation(.easeOut(duration: 0.2), value: configuration.isPressed)
+            .overlay(
+                Capsule().strokeBorder(
+                    isHovering && isEnabled
+                        ? FrostTheme.Colors.brand.opacity(0.45)
+                        : Color.primary.opacity(colorScheme == .dark ? 0.20 : 0.14),
+                    lineWidth: 1
+                )
+            )
+            .shadow(
+                color: .black.opacity(configuration.isPressed ? 0.04 : 0.08),
+                radius: configuration.isPressed ? 2 : 4,
+                y: configuration.isPressed ? 1 : 2
+            )
+            .opacity(isEnabled ? 1.0 : 0.55)
+            .scaleEffect(reduceMotion ? 1.0 : (configuration.isPressed ? 0.98 : 1.0))
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: configuration.isPressed)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: isHovering)
+            .onHover { isHovering = $0 }
     }
 }
 

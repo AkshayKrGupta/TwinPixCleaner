@@ -16,9 +16,9 @@ public enum AppConstants {
     /// User-facing text strings
     public enum Strings {
         public static let appName = "TwinPixCleaner"
-        public static let appVersion = "2.3.1"
-        public static let appBuild = "7"
-        public static let aboutDescription = "A smart duplicate photo finder for macOS"
+        public static let appVersion = "3.0.0"
+        public static let appBuild = "8"
+        public static let aboutDescription = "Duplicate finder & smart photo cleaner for macOS"
         public static let developerName = "Akshay K Gupta"
         public static let websiteURL = "https://akshaykgupta.me"
         public static let linkedinURL = websiteURL
@@ -29,6 +29,7 @@ public enum AppConstants {
         public static let dragDropPrompt = "or drag and drop a folder here"
         
         public static let scanningTitle = "Scanning for Duplicates"
+        public static let smartScanningTitle = "Analyzing Photos"
         public static let scanComplete = "%d%% Complete"
         
         public static let deleteSelected = "Delete"

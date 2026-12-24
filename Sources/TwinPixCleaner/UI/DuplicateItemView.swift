@@ -10,34 +10,41 @@ struct DuplicateItemView: View {
     let onPreview: () -> Void
 
     @State private var isHovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+
         VStack(spacing: 0) {
             thumbnail
             infoSection
         }
         .frame(width: 200)
-        .background(isSelected ? Color.accentColor.opacity(0.1) : Color.clear)
+        .background(isSelected ? Color.accentColor.opacity(0.10) : Color.clear)
         .background(.ultraThinMaterial)
-        .cornerRadius(AppConstants.UI.defaultCornerRadius)
+        .clipShape(shape)
         .overlay(
             Group {
                 if isSelected {
-                    RoundedRectangle(cornerRadius: AppConstants.UI.defaultCornerRadius)
-                        .strokeBorder(FrostTheme.accentGradient, lineWidth: 2)
+                    shape.strokeBorder(FrostTheme.accentGradient, lineWidth: 2.5)
                 } else {
-                    RoundedRectangle(cornerRadius: AppConstants.UI.defaultCornerRadius)
-                        .strokeBorder(.white.opacity(0.2), lineWidth: 0.5)
+                    shape.strokeBorder(
+                        colorScheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.08),
+                        lineWidth: isHovering ? 1 : 0.75
+                    )
                 }
             }
         )
         .shadow(
-            color: isSelected ? Color.accentColor.opacity(0.3) : Color.black.opacity(0.08),
-            radius: isSelected ? 8 : 3,
-            y: isSelected ? 4 : 1
+            color: isSelected
+                ? FrostTheme.Colors.brand.opacity(0.28)
+                : Color.black.opacity(isHovering ? 0.14 : 0.08),
+            radius: isSelected ? 8 : (isHovering ? 6 : 3),
+            y: isSelected || isHovering ? 3 : 1
         )
-        .scaleEffect(isSelected ? 1.02 : 1.0)
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isSelected)
+        .scaleEffect(reduceMotion ? 1.0 : (isSelected ? 0.985 : 1.0))
+        .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.75), value: isSelected)
     }
 
     private var thumbnail: some View {
@@ -77,6 +84,41 @@ struct DuplicateItemView: View {
         .accessibilityValue(metadata)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityAction(named: Text("Preview")) { onPreview() }
+        .contextMenu {
+            Button {
+                onPreview()
+            } label: {
+                Label("Quick Look", systemImage: "eye")
+            }
+
+            Button {
+                onToggleSelection()
+            } label: {
+                Label(isSelected ? "Deselect" : "Select", systemImage: isSelected ? "circle" : "checkmark.circle")
+            }
+
+            Button {
+                onKeep()
+            } label: {
+                Label(AppConstants.Strings.keepThis, systemImage: AppConstants.Icons.keepShield)
+            }
+
+            if url.isFileURL {
+                Button {
+                    NSWorkspace.shared.activateFileViewerSelecting([url])
+                } label: {
+                    Label("Reveal in Finder", systemImage: "folder")
+                }
+            }
+
+            Divider()
+
+            Button(role: .destructive) {
+                onDelete()
+            } label: {
+                Label(url.scheme == "photos" ? "Delete from Photos" : "Move to Trash", systemImage: AppConstants.Icons.trash)
+            }
+        }
     }
 
     /// Purely decorative selection indicator — the whole thumbnail is the actual tap/focus
@@ -84,23 +126,22 @@ struct DuplicateItemView: View {
     private var selectionCheckbox: some View {
         ZStack {
             Circle()
-                .fill(Color.black.opacity(0.35))
-                .frame(width: 28, height: 28)
+                .fill(Color.black.opacity(isSelected ? 0.25 : 0.32))
+                .frame(width: 24, height: 24)
 
             if isSelected {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 20, weight: .medium))
                     .foregroundStyle(FrostTheme.accentGradient)
-                    .symbolRenderingMode(.hierarchical)
+                    .background(Circle().fill(.white).padding(3))
             } else {
                 Image(systemName: "circle")
-                    .font(.system(size: 20, weight: .medium))
-                    .foregroundStyle(.white)
-                    .symbolRenderingMode(.hierarchical)
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.95))
             }
         }
-        .shadow(color: .black.opacity(0.2), radius: 2, y: 1)
-        .padding(8)
+        .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
+        .padding(7)
         .allowsHitTesting(false)
     }
 

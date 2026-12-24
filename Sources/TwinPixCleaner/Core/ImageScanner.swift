@@ -10,6 +10,11 @@ public struct DuplicateGroup: Identifiable, Hashable, Sendable {
     public let fileSize: Int64
     public let fileURLs: [URL]
 
+    /// True for visually similar / burst clusters (where face capture quality is meaningful).
+    public var isVisualMatch: Bool {
+        hash.hasPrefix("SIMILAR-") || hash.hasPrefix("visual-")
+    }
+
     public init(hash: String, fileSize: Int64, fileURLs: [URL]) {
         self.hash = hash
         self.fileSize = fileSize
