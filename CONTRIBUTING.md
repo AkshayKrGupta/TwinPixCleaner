@@ -14,7 +14,7 @@ Search [existing issues](https://github.com/AkshayKrGupta/TwinPixCleaner/issues)
 
 See the [README's "Build from Source"](README.md#option-2-build-from-source) section for build commands and the Apple Photos permission caveat (you need `./scripts/build_app.sh` and the bundled `.app`, not `swift run`, to test Photos-library scanning).
 
-There is no test target in `Package.swift` currently — don't assume `swift test` works.
+Run `swift test` to execute the unit test suite (`TwinPixCleanerTests` — XCTest & Swift Testing).
 
 ## Branching strategy
 

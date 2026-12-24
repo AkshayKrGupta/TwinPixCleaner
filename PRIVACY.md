@@ -1,6 +1,6 @@
 # Privacy Policy for TwinPixCleaner
 
-**Last Updated: May 2026**
+**Last Updated: December 2026**
 
 ## Overview
 
@@ -19,7 +19,8 @@ The App requires access to:
 
 ### How We Use This Access
 
-- **Local Processing Only**: All scanning and duplicate detection happens entirely on your Mac
+- **Local Processing Only**: All scanning, duplicate detection, Smart Cleanup classification, blur scoring, and face detection happen entirely on your Mac
+- **Metadata-Only Cache**: The Smart Cleanup cache stores only category tags, sharpness scores, face counts/capture quality, and basic file metadata with owner-only (`0o600`) permissions — raw OCR text is never saved to disk or written to logs
 - **No Cloud Upload**: Your files never leave your device
 - **No Analytics**: We don't track your usage or collect statistics
 - **No Third Parties**: No data is shared with any third-party services
@@ -36,7 +37,7 @@ The App requires access to:
 - No background scanning or automatic access to your files
 
 ### Apple Photos Library
-- If you use the "Scan Apple Photos" feature, the App uses native Apple frameworks (PhotoKit) to read metadata and generate small visual thumbnails.
+- If you use the **Apple Photos** source, the App uses native Apple frameworks (PhotoKit) to read metadata and generate small visual thumbnails.
 - The App never extracts, copies, or uploads the full-resolution photos from your library.
 
 ## Data Storage

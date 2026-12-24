@@ -43,7 +43,7 @@ body:
     attributes:
       label: TwinPixCleaner version
       description: Found in the app footer, or via TwinPixCleaner → About TwinPixCleaner
-      placeholder: e.g. 2.1.0
+      placeholder: e.g. 3.0.0
     validations:
       required: true
 

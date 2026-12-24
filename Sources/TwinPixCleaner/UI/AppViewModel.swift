@@ -5,8 +5,9 @@ import Photos
 // actual groups instead of always reporting equal regardless of content.
 enum AppState: Equatable {
     case idle
-    case scanning
+    case scanning(ScanKind)
     case results([DuplicateGroup])
+    case smartCleanupResults
 }
 
 enum ScanMode: String, CaseIterable, Identifiable {
@@ -24,6 +25,8 @@ class AppViewModel: ObservableObject {
     @Published var appError: AppError?
     
     @Published var scanMode: ScanMode = .exact
+    @Published var scanKind: ScanKind = .duplicates
+    @Published var smartCleanupViewModel: SmartCleanupViewModel?
     @Published var showUserGuide: Bool = false
     @Published var lastScanSkippedCount: Int = 0
     @Published var lastScanSkippedSummary: SkippedSummary = SkippedSummary()
@@ -31,16 +34,25 @@ class AppViewModel: ObservableObject {
     
     let quickLookCoordinator = QuickLookCoordinator()
 
+    enum DeletionOrigin {
+        case duplicateGroup(hash: String, fileSize: Int64, allGroupURLs: [URL])
+        case smartCleanup(photo: IndexedPhoto)
+    }
+
     struct DeletedFileRecord {
         let originalURL: URL
         let trashedURL: URL
-        let groupHash: String
-        let groupFileSize: Int64
-        let allGroupURLs: [URL]
+        let origin: DeletionOrigin
+    }
+
+    var isScanning: Bool {
+        if case .scanning = state { return true }
+        return false
     }
     @Published var deletionHistory: [DeletedFileRecord] = []
     @Published var showUndoToast: Bool = false
     @Published var lastDeletionCount: Int = 0
+    @Published var lastDeletionWasPhotos: Bool = false
     @Published var isSelectingAllDuplicates: Bool = false
 
     private var scanTask: Task<Void, Never>?
@@ -48,17 +60,24 @@ class AppViewModel: ObservableObject {
     private var undoToastDismissTask: Task<Void, Never>?
     private var metadataCache: [URL: String] = [:]
     private var qualityCache: [URL: ImageQualityInfo] = [:]
+    private var faceQualityEvaluatedURLs: Set<URL> = []
 
     init() {
         Task.detached(priority: .background) {
             FeaturePrintEngine.pruneCache()
+            SmartIndexCache.pruneCache()
         }
     }
     
     func startScanning(directory: URL) {
+        if scanKind == .smartCleanup {
+            startSmartCleanupScan(directory: directory)
+            return
+        }
         cancelSelectionTask()
-        state = .scanning
+        state = .scanning(.duplicates)
         selectedFiles.removeAll()
+        smartCleanupViewModel = nil
         scanProgress = 0.0
         currentFile = ""
         appError = nil
@@ -92,6 +111,10 @@ class AppViewModel: ObservableObject {
     }
     
     func startPhotosScanning() {
+        if scanKind == .smartCleanup {
+            startPhotosSmartCleanupScan()
+            return
+        }
         let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         if status == .restricted || status == .denied {
             self.appError = .unknown("Apple Photos access denied. Please run the compiled TwinPixCleaner.app bundle instead of 'swift run', and ensure permission is granted in System Settings.")
@@ -99,8 +122,9 @@ class AppViewModel: ObservableObject {
         }
         
         cancelSelectionTask()
-        state = .scanning
+        state = .scanning(.duplicates)
         selectedFiles.removeAll()
+        smartCleanupViewModel = nil
         scanProgress = 0.0
         currentFile = ""
         appError = nil
@@ -143,6 +167,81 @@ class AppViewModel: ObservableObject {
         }
     }
     
+    func startSmartCleanupScan(directory: URL) {
+        cancelSelectionTask()
+        state = .scanning(.smartCleanup)
+        selectedFiles.removeAll()
+        smartCleanupViewModel = nil
+        scanProgress = 0.0
+        currentFile = ""
+        appError = nil
+        lastScanSkippedCount = 0
+        lastScanSkippedSummary = SkippedSummary()
+
+        scanTask = Task { @MainActor in
+            let progressHandler: @MainActor @Sendable (Double, String) -> Void = { progress, file in
+                self.scanProgress = progress
+                self.currentFile = file
+            }
+
+            do {
+                let scanner = SmartLibraryScanner()
+                let index = try await scanner.scanFolder(directory: directory, onProgress: progressHandler)
+                if !Task.isCancelled {
+                    self.smartCleanupViewModel = SmartCleanupViewModel(index: index)
+                    self.lastScanSkippedCount = index.skippedSummary.totalCount
+                    self.lastScanSkippedSummary = index.skippedSummary
+                    self.state = .smartCleanupResults
+                }
+            } catch {
+                if !Task.isCancelled {
+                    self.appError = (error as? AppError) ?? .unknown(error.localizedDescription)
+                    self.state = .idle
+                }
+            }
+        }
+    }
+
+    func startPhotosSmartCleanupScan() {
+        let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        if status == .restricted || status == .denied {
+            self.appError = .unknown("Apple Photos access denied. Please run the compiled TwinPixCleaner.app bundle instead of 'swift run', and ensure permission is granted in System Settings.")
+            return
+        }
+
+        cancelSelectionTask()
+        state = .scanning(.smartCleanup)
+        selectedFiles.removeAll()
+        smartCleanupViewModel = nil
+        scanProgress = 0.0
+        currentFile = ""
+        appError = nil
+        lastScanSkippedCount = 0
+        lastScanSkippedSummary = SkippedSummary()
+
+        scanTask = Task { @MainActor in
+            let progressHandler: @MainActor @Sendable (Double, String) -> Void = { progress, file in
+                self.scanProgress = progress
+                self.currentFile = file
+            }
+
+            let scanner = SmartLibraryScanner()
+            let index = await scanner.scanPhotosLibrary(onProgress: progressHandler)
+            if !Task.isCancelled {
+                let finalStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+                if finalStatus == .restricted || finalStatus == .denied {
+                    self.appError = .unknown("Apple Photos access was denied. Please run the compiled TwinPixCleaner.app bundle and grant permission.")
+                    self.state = .idle
+                } else {
+                    self.smartCleanupViewModel = SmartCleanupViewModel(index: index)
+                    self.lastScanSkippedCount = index.skippedSummary.totalCount
+                    self.lastScanSkippedSummary = index.skippedSummary
+                    self.state = .smartCleanupResults
+                }
+            }
+        }
+    }
+
     func cancelScanning() {
         scanTask?.cancel()
         scanTask = nil
@@ -153,13 +252,20 @@ class AppViewModel: ObservableObject {
     
     func reset() {
         cancelSelectionTask()
+        undoToastDismissTask?.cancel()
+        showUndoToast = false
+        lastDeletionCount = 0
+        lastDeletionWasPhotos = false
+        deletionHistory.removeAll()
         state = .idle
         selectedFiles.removeAll()
+        smartCleanupViewModel = nil
         lastScanSkippedCount = 0
         lastScanSkippedSummary = SkippedSummary()
         showSkippedFilesSheet = false
         metadataCache.removeAll()
         qualityCache.removeAll()
+        faceQualityEvaluatedURLs.removeAll()
     }
     
     /// Selects all files in a group except the given one (the one to keep).
@@ -171,57 +277,92 @@ class AppViewModel: ObservableObject {
     }
     
     /// Selects all duplicates in a group except the highest quality copy.
+    /// For visually similar/burst groups, runs face capture quality evaluation off the main thread
+    /// if not yet cached so per-set selection matches global selection.
     func selectAllDuplicates(in group: DuplicateGroup) {
-        guard group.fileURLs.count > 1,
-              let bestURL = findHighestQualityURL(in: group.fileURLs) else { return }
+        guard group.fileURLs.count > 1 else { return }
+        let needsFace = group.isVisualMatch && group.fileURLs.contains { !faceQualityEvaluatedURLs.contains($0) }
+        if needsFace {
+            selectAllDuplicatesAcrossAllGroups(only: [group])
+            return
+        }
+        guard let bestURL = findHighestQualityURL(in: group.fileURLs, considerFaceQuality: group.isVisualMatch) else { return }
         keepOnly(bestURL, in: group)
     }
 
-    /// Selects lower-quality duplicates across every duplicate set using the exact same
-    /// quality ranking as `selectAllDuplicates(in:)`. Evaluates uncached items off the main
-    /// thread so large Apple Photos or folder scans keep the UI responsive.
-    func selectAllDuplicatesAcrossAllGroups() {
+    /// Selects lower-quality duplicates across every duplicate set (or a filtered subset)
+    /// using the exact same quality ranking as `selectAllDuplicates(in:)`. Evaluates uncached
+    /// items (and face capture quality for visually similar / burst groups) off the main thread
+    /// so large Apple Photos or folder scans keep the UI responsive.
+    func selectAllDuplicatesAcrossAllGroups(only subset: [DuplicateGroup]? = nil) {
         guard case .results(let groups) = state else { return }
-        let eligibleGroups = groups.filter { $0.fileURLs.count > 1 }
-        guard !eligibleGroups.isEmpty else { return }
+        let targetGroups = (subset ?? groups).filter { $0.fileURLs.count > 1 }
+        guard !targetGroups.isEmpty else { return }
 
         cancelSelectionTask()
 
-        var seen = Set<URL>()
-        let uncachedURLs = eligibleGroups
+        var seenHeader = Set<URL>()
+        let uncachedURLs = targetGroups
             .flatMap(\.fileURLs)
-            .filter { qualityCache[$0] == nil && seen.insert($0).inserted }
+            .filter { qualityCache[$0] == nil && seenHeader.insert($0).inserted }
 
-        if uncachedURLs.isEmpty {
-            applyBestQualitySelection(for: eligibleGroups)
+        var seenFace = Set<URL>()
+        let needsFaceURLs = targetGroups
+            .filter(\.isVisualMatch)
+            .flatMap(\.fileURLs)
+            .filter { !faceQualityEvaluatedURLs.contains($0) && seenFace.insert($0).inserted }
+
+        if uncachedURLs.isEmpty && needsFaceURLs.isEmpty {
+            applyBestQualitySelection(for: targetGroups)
             return
         }
 
+        let targetIDs = Set(targetGroups.map(\.id))
         isSelectingAllDuplicates = true
         selectionTask = Task { @MainActor [weak self] in
-            let evaluated = await Self.evaluateQualityBatch(urls: uncachedURLs)
+            let evaluated = await Self.evaluateQualityBatch(
+                headerURLs: uncachedURLs,
+                faceURLs: needsFaceURLs
+            )
 
             guard let self, !Task.isCancelled else { return }
-            for (url, info) in evaluated {
+            for (url, info) in evaluated.headers {
                 self.qualityCache[url] = info
             }
+            for (url, quality) in evaluated.faces {
+                self.faceQualityEvaluatedURLs.insert(url)
+                let base = self.qualityCache[url] ?? ImageQualityEvaluator.evaluate(url: url)
+                self.qualityCache[url] = base.withFaceCaptureQuality(quality)
+            }
             if case .results(let currentGroups) = self.state {
-                self.applyBestQualitySelection(for: currentGroups.filter { $0.fileURLs.count > 1 })
+                let matching = currentGroups.filter { targetIDs.contains($0.id) && $0.fileURLs.count > 1 }
+                self.applyBestQualitySelection(for: matching)
             }
             self.isSelectingAllDuplicates = false
             self.selectionTask = nil
         }
     }
 
-    nonisolated private static func evaluateQualityBatch(urls: [URL]) async -> [URL: ImageQualityInfo] {
-        var results: [URL: ImageQualityInfo] = [:]
-        results.reserveCapacity(urls.count)
-        for (index, url) in urls.enumerated() {
+    nonisolated private static func evaluateQualityBatch(
+        headerURLs: [URL],
+        faceURLs: [URL]
+    ) async -> (headers: [URL: ImageQualityInfo], faces: [URL: Float?]) {
+        var headers: [URL: ImageQualityInfo] = [:]
+        headers.reserveCapacity(headerURLs.count)
+        for (index, url) in headerURLs.enumerated() {
             if Task.isCancelled { break }
-            results[url] = ImageQualityEvaluator.evaluate(url: url)
+            headers[url] = ImageQualityEvaluator.evaluate(url: url)
             if index % 20 == 0 { await Task.yield() }
         }
-        return results
+
+        var faces: [URL: Float?] = [:]
+        faces.reserveCapacity(faceURLs.count)
+        for (index, url) in faceURLs.enumerated() {
+            if Task.isCancelled { break }
+            faces[url] = ImageQualityEvaluator.evaluateFaceQuality(url: url)
+            if index % 5 == 0 { await Task.yield() }
+        }
+        return (headers, faces)
     }
 
     private func cancelSelectionTask() {
@@ -234,7 +375,7 @@ class AppViewModel: ObservableObject {
         var nextSelection = selectedFiles
         var bestURLs: Set<URL> = []
         for group in groups where group.fileURLs.count > 1 {
-            guard let bestURL = findHighestQualityURL(in: group.fileURLs) else { continue }
+            guard let bestURL = findHighestQualityURL(in: group.fileURLs, considerFaceQuality: group.isVisualMatch) else { continue }
             bestURLs.insert(bestURL)
             for fileURL in group.fileURLs where fileURL != bestURL {
                 nextSelection.insert(fileURL)
@@ -251,10 +392,11 @@ class AppViewModel: ObservableObject {
         return quality
     }
 
-    func findHighestQualityURL(in urls: [URL]) -> URL? {
+    func findHighestQualityURL(in urls: [URL], considerFaceQuality: Bool = false) -> URL? {
         guard !urls.isEmpty else { return nil }
         guard urls.count > 1 else { return urls.first }
-        return urls.max(by: { getQualityInfo(for: $0) < getQualityInfo(for: $1) })
+        let infos = urls.map { getQualityInfo(for: $0) }
+        return ImageQualityEvaluator.bestQualityURL(in: infos, considerFaceQuality: considerFaceQuality)
     }
     
     func toggleSelection(for url: URL) {
@@ -276,20 +418,27 @@ class AppViewModel: ObservableObject {
 
         var deletedCount = 0
         var failedDeletions: [String] = []
+        var deletedAnyPhotos = false
 
         do {
             let results = try FileDeleter.deleteFiles(at: urlsToDelete)
 
             for url in urlsToDelete {
                 if let trashedURL = results[url] {
-                    let matchingGroup = groups.first { $0.fileURLs.contains(url) }
-                    deletionHistory.append(DeletedFileRecord(
-                        originalURL: url,
-                        trashedURL: trashedURL,
-                        groupHash: matchingGroup?.hash ?? "",
-                        groupFileSize: matchingGroup?.fileSize ?? 0,
-                        allGroupURLs: matchingGroup?.fileURLs ?? [url]
-                    ))
+                    if url.scheme == "photos" {
+                        deletedAnyPhotos = true
+                    } else {
+                        let matchingGroup = groups.first { $0.fileURLs.contains(url) }
+                        deletionHistory.append(DeletedFileRecord(
+                            originalURL: url,
+                            trashedURL: trashedURL,
+                            origin: .duplicateGroup(
+                                hash: matchingGroup?.hash ?? "",
+                                fileSize: matchingGroup?.fileSize ?? 0,
+                                allGroupURLs: matchingGroup?.fileURLs ?? [url]
+                            )
+                        ))
+                    }
                     deletedCount += 1
                 } else {
                     failedDeletions.append(url.lastPathComponent)
@@ -314,7 +463,7 @@ class AppViewModel: ObservableObject {
 
         selectedFiles.removeAll()
         state = .results(groups)
-        presentUndoToast(count: deletedCount)
+        presentUndoToast(count: deletedCount, isPhotos: deletedAnyPhotos)
     }
 
     func deleteFile(url: URL, in group: DuplicateGroup) {
@@ -325,13 +474,18 @@ class AppViewModel: ObservableObject {
 
         do {
             let trashedURL = try FileDeleter.deleteFile(at: url)
-            deletionHistory.append(DeletedFileRecord(
-                originalURL: url,
-                trashedURL: trashedURL,
-                groupHash: group.hash,
-                groupFileSize: group.fileSize,
-                allGroupURLs: group.fileURLs
-            ))
+            let isPhotos = url.scheme == "photos"
+            if !isPhotos {
+                deletionHistory.append(DeletedFileRecord(
+                    originalURL: url,
+                    trashedURL: trashedURL,
+                    origin: .duplicateGroup(
+                        hash: group.hash,
+                        fileSize: group.fileSize,
+                        allGroupURLs: group.fileURLs
+                    )
+                ))
+            }
 
             if let index = groups.firstIndex(where: { $0.id == group.id || $0.fileURLs.contains(url) }) {
                 let updatedURLs = groups[index].fileURLs.filter { $0 != url }
@@ -350,7 +504,7 @@ class AppViewModel: ObservableObject {
 
             selectedFiles.remove(url)
             state = .results(groups)
-            presentUndoToast(count: 1)
+            presentUndoToast(count: 1, isPhotos: isPhotos)
         } catch {
             appError = .deletionFailed(url, error.localizedDescription)
         }
@@ -359,9 +513,10 @@ class AppViewModel: ObservableObject {
     /// Shows the "Moved to Trash · Undo" toast for a few seconds after a deletion.
     /// If a toast is already showing, the new count is added to it (rather than replacing it)
     /// so Undo still restores everything deleted while the toast has been visible.
-    private func presentUndoToast(count: Int) {
+    private func presentUndoToast(count: Int, isPhotos: Bool = false) {
         guard count > 0 else { return }
-        lastDeletionCount = showUndoToast ? lastDeletionCount + count : count
+        lastDeletionCount = (showUndoToast && lastDeletionWasPhotos == isPhotos) ? lastDeletionCount + count : count
+        lastDeletionWasPhotos = isPhotos
         showUndoToast = true
         undoToastDismissTask?.cancel()
         undoToastDismissTask = Task { @MainActor [weak self] in
@@ -381,50 +536,93 @@ class AppViewModel: ObservableObject {
         }
     }
     
+    func deleteSmartCleanupURLs(_ urls: [URL]) {
+        guard case .smartCleanupResults = state, let smartVM = smartCleanupViewModel else { return }
+        guard !urls.isEmpty else { return }
+
+        NSApplication.shared.keyWindow?.makeFirstResponder(nil)
+
+        var deletedURLs: Set<URL> = []
+        var failedDeletions: [String] = []
+        var deletedAnyPhotos = false
+
+        do {
+            let results = try FileDeleter.deleteFiles(at: urls)
+            for url in urls {
+                if let trashedURL = results[url] {
+                    if url.scheme == "photos" {
+                        deletedAnyPhotos = true
+                    } else if let photo = smartVM.photo(for: url) {
+                        deletionHistory.append(DeletedFileRecord(
+                            originalURL: url,
+                            trashedURL: trashedURL,
+                            origin: .smartCleanup(photo: photo)
+                        ))
+                    }
+                    deletedURLs.insert(url)
+                } else {
+                    failedDeletions.append(url.lastPathComponent)
+                }
+            }
+        } catch {
+            appError = .multipleDeletionsFailed([error.localizedDescription])
+            return
+        }
+
+        if !failedDeletions.isEmpty {
+            appError = .multipleDeletionsFailed(failedDeletions)
+        }
+
+        smartVM.removeDeleted(urls: deletedURLs)
+        presentUndoToast(count: deletedURLs.count, isPhotos: deletedAnyPhotos)
+    }
+
     /// Undo the last deletion (⌘Z support)
     func undoLastDeletion() {
         cancelSelectionTask()
         guard let record = deletionHistory.popLast() else { return }
-        guard case .results(var groups) = state else { return }
 
         // A manual step-by-step undo invalidates the toast's "undo this whole batch" count.
         if showUndoToast {
             undoToastDismissTask?.cancel()
             showUndoToast = false
         }
-        
+
         do {
             try FileDeleter.restoreFile(from: record.trashedURL, to: record.originalURL)
-            
-            // Re-insert into the matching group or create a new one
-            if let index = groups.firstIndex(where: { $0.hash == record.groupHash }) {
-                var updatedURLs = groups[index].fileURLs
-                if !updatedURLs.contains(record.originalURL) {
-                    updatedURLs.append(record.originalURL)
+
+            switch record.origin {
+            case .smartCleanup(let photo):
+                smartCleanupViewModel?.restorePhoto(photo)
+
+            case .duplicateGroup(let groupHash, let groupFileSize, let allGroupURLs):
+                guard case .results(var groups) = state else { return }
+                if let index = groups.firstIndex(where: { $0.hash == groupHash }) {
+                    var updatedURLs = groups[index].fileURLs
+                    if !updatedURLs.contains(record.originalURL) {
+                        updatedURLs.append(record.originalURL)
+                    }
+                    groups[index] = DuplicateGroup(
+                        hash: groups[index].hash,
+                        fileSize: groups[index].fileSize,
+                        fileURLs: updatedURLs
+                    )
+                } else {
+                    var restoredURLs = allGroupURLs.filter { url in
+                        if url == record.originalURL { return true }
+                        return !deletionHistory.contains(where: { $0.originalURL == url })
+                    }
+                    if !restoredURLs.contains(record.originalURL) {
+                        restoredURLs.append(record.originalURL)
+                    }
+                    groups.append(DuplicateGroup(
+                        hash: groupHash,
+                        fileSize: groupFileSize,
+                        fileURLs: restoredURLs
+                    ))
                 }
-                groups[index] = DuplicateGroup(
-                    hash: groups[index].hash,
-                    fileSize: groups[index].fileSize,
-                    fileURLs: updatedURLs
-                )
-            } else {
-                // Group was removed because remaining count fell below 2.
-                // Reconstruct the group preserving the surviving files and this restored file.
-                var restoredURLs = record.allGroupURLs.filter { url in
-                    if url == record.originalURL { return true }
-                    return !deletionHistory.contains(where: { $0.originalURL == url })
-                }
-                if !restoredURLs.contains(record.originalURL) {
-                    restoredURLs.append(record.originalURL)
-                }
-                groups.append(DuplicateGroup(
-                    hash: record.groupHash,
-                    fileSize: record.groupFileSize,
-                    fileURLs: restoredURLs
-                ))
+                state = .results(groups)
             }
-            
-            state = .results(groups)
         } catch {
             appError = .restorationFailed(record.originalURL, error.localizedDescription)
         }

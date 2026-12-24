@@ -8,12 +8,23 @@ struct DuplicateGroupRow: View {
         VStack(alignment: .leading, spacing: 0) {
             // Header
             HStack(spacing: 10) {
-                Image(systemName: AppConstants.Icons.exactMatch) // Changed from square.on.square
+                Image(systemName: group.isVisualMatch ? "sparkles" : AppConstants.Icons.exactMatch)
                     .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(FrostTheme.Colors.brand)
+                    .foregroundStyle(group.isVisualMatch ? FrostTheme.Colors.brandAlt : FrostTheme.Colors.brand)
                 
-                Text("Duplicate Set")
+                Text(group.isVisualMatch ? "Similar Set" : "Duplicate Set")
                     .font(.system(size: 15, weight: .semibold))
+
+                if group.isVisualMatch {
+                    Text("Visual Match")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(FrostTheme.Colors.brandAlt)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2.5)
+                        .background(FrostTheme.Colors.brandAlt.opacity(0.14))
+                        .clipShape(Capsule())
+                        .help("Face capture quality is considered when choosing the best copy to keep")
+                }
                 
                 Spacer()
                 
@@ -21,10 +32,12 @@ struct DuplicateGroupRow: View {
                     Label(ByteCountFormatter.string(fromByteCount: group.fileSize, countStyle: .file), systemImage: AppConstants.Icons.docText)
                         .font(.system(size: 12))
                         .foregroundColor(.secondary)
+                        .monospacedDigit()
                     
                     Label("\(group.fileURLs.count) copies", systemImage: AppConstants.Icons.photoCopies)
                         .font(.system(size: 12))
                         .foregroundColor(.secondary)
+                        .monospacedDigit()
                     
                     Button(action: {
                         viewModel.selectAllDuplicates(in: group)
