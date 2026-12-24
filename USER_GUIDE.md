@@ -189,37 +189,38 @@ This helps you decide which copy to keep.
 - Click again to deselect
 
 **Multiple Selection:**
-- Click multiple images to select them
-- All selected files show in the footer counter
+- Click multiple images to select them (or press **⌘A** in Smart Cleanup)
+- Selected count and reclaimable size appear in the **floating bottom selection bar**
 
 **Keyboard Selection:**
 - Use mouse/trackpad to click images
-- Press **Delete** or **Backspace** to remove selected files
+- Press **Delete** or **Backspace** to remove selected files, or **Esc** to clear selection
 
 ### Deletion Methods
 
-**Method 1: Delete Button (Header)**
+**Method 1: Delete Button (Floating Bar)**
 1. Select one or more files
-2. Click **"Delete X Selected"** button in header
-3. Files are moved to Trash
+2. Click the red **Delete** button in the floating bottom bar
+3. Files are moved to Trash *(or "Recently Deleted" for Apple Photos)*
 
 **Method 2: Delete Key**
 1. Select one or more files
 2. Press **Delete** or **Backspace** key
-3. Files are moved to Trash
+3. Files are moved to Trash *(or "Recently Deleted" for Apple Photos)*
 
 **Method 3: Individual Delete**
-1. Click **"Move to Trash"** button on any image
-2. That single file is moved to Trash
+1. Click **Trash** on a duplicate card, or right-click any photo → **Move to Trash** / **Delete from Photos**
+2. That single file is moved to Trash *(or "Recently Deleted" for Apple Photos)*
+
+> **Safety Guardrail (Smart Cleanup):** Deleting any **ID Photo** or more than **20 items** at once triggers a confirmation prompt.
 
 ### After Deletion
 
 - Deleted files are **removed from the list**
-- Groups with only 1 remaining file are **removed**
-- Footer stats **update automatically**
-- Finder files are moved to **Trash** (recoverable)
-- Apple Photos are moved to the **"Recently Deleted"** album
-- A toast appears at the bottom of the screen — **"Moved N files to Trash · Undo"** — with a one-click **Undo** button that restores everything you just deleted, no need to dig through Trash
+- Duplicate groups with only 1 remaining file are **removed**
+- Toolbar stats **update automatically**
+- Local Finder files are moved to **Trash** with a bottom toast (**"Moved N files to Trash · Undo"**) that lets you restore them with one click or **⌘Z**
+- Apple Photos items are moved to the **"Recently Deleted"** album with a confirmation notice (recover them inside the Photos app)
 
 ### Recovering Deleted Files
 
@@ -332,7 +333,7 @@ If the toast has already disappeared and you're past the ⌘Z window:
 - Different file formats (JPG vs. PNG)
 - Images are edited versions (not exact copies)
 
-**Note**: In Exact Match mode, TwinPixCleaner only finds **exact** duplicates. Switch to Visual Similarity mode to find similar (but not identical) images.
+**Note**: In Exact Match mode, TwinPixCleaner only finds **exact** duplicates. Switch to **Visual Similar** mode to find similar (but not identical) images.
 
 ### Can't Delete Files
 
@@ -378,12 +379,16 @@ If the toast has already disappeared and you're past the ⌘Z window:
 |----------|--------|
 | ⌘N | Start new scan |
 | Spacebar | Toggle Quick Look preview |
+| ⌘A | Select / Deselect all filtered *(Smart Cleanup)* |
+| ⌘F | Focus filename search *(Smart Cleanup)* |
 | Delete/Backspace | Delete selected files |
-| ⌘Z | Undo last deletion |
+| Esc | Clear selection / Cancel active scan |
+| ⌘Z | Undo last local Trash deletion |
 | ⌘W | Close window |
 | ⌘Q | Quit app |
 | Click | Select/deselect file |
-| Hover | View file details |
+| Right-click | Context menu (Quick Look, Select, Reveal in Finder, Trash) |
+| Hover | View file details / Quick Look hint |
 
 ---
 

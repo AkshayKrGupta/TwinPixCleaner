@@ -197,8 +197,8 @@ When cleaning photo duplicates—especially after merging multiple libraries, fo
 ### Safe Deletion & Undo
 
 - All deleted files go to **macOS Trash** (or "Recently Deleted" in Apple Photos)
-- **Undo Mistakes**: Press **⌘Z** or click **"Undo"** on the toast to instantly restore files deleted in your session
-- You can recover files from Trash before emptying
+- **Undo Mistakes**: For local files, press **⌘Z** or click **"Undo"** on the toast to restore files deleted in your session
+- Apple Photos items can be recovered from the native **"Recently Deleted"** album in the Photos app
 - Full duplicate sets are cleanly reconstructed upon restoration
 
 ## 🔒 Privacy & Permissions
