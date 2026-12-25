@@ -4,7 +4,7 @@
 
 # TwinPixCleaner
 
-Finds duplicate, visually similar and clutter photos on your Mac, without uploading anything.
+**AI-powered duplicate finder and smart photo cleaner for macOS.** Finds duplicate, visually similar and clutter photos to free up disk space, without uploading anything.
 
 [![Release](https://img.shields.io/github/v/release/AkshayKrGupta/TwinPixCleaner?style=flat&color=5b4fe0&labelColor=1f1b4d)](https://github.com/AkshayKrGupta/TwinPixCleaner/releases)
 [![Downloads](https://img.shields.io/github/downloads/AkshayKrGupta/TwinPixCleaner/total?style=flat&color=5b4fe0&labelColor=1f1b4d)](https://github.com/AkshayKrGupta/TwinPixCleaner/releases)
@@ -19,6 +19,8 @@ Finds duplicate, visually similar and clutter photos on your Mac, without upload
 <img width="860" src="assets/TwinPixCleaner-SS-HomePage.png" alt="Start page with the three scan modes and the Folder and Apple Photos tiles">
 
 </div>
+
+Unlike traditional duplicate cleaners, TwinPixCleaner also finds similar images when the file names differ, the resolution changed, the image was cropped or a screenshot was edited. Everyday clutter is sorted in one local pass.
 
 ## Scan modes
 
@@ -52,13 +54,13 @@ Filter both views by date, file size or people (Has People, Solo, Group 2+, Head
 |:---:|---|---|
 | 1 | Resolution | The most megapixels |
 | 2 | Color depth | 10, 12 or 16 bit and HDR before 8 bit |
-| 3 | Format | RAW, then TIFF and PNG, then HEIC, then JPG and WebP |
-| 4 | Camera data | Photos that still have their EXIF data, which messengers often remove |
+| 3 | Format | RAW (`.dng`, `.cr2`, `.nef` and others), then TIFF and PNG, then HEIC, then JPG and WebP |
+| 4 | Camera data | Photos that still have their EXIF data (exposure, lens, GPS), which WhatsApp, Slack and social networks often remove |
 | 5 | File size | The larger file, so less compression |
-| 6 | Capture date | The earlier date from the camera, not from the file system |
+| 6 | Capture date | The earlier `DateTimeOriginal` from the camera. File system dates change when a file is copied or moved |
 | 7 | Tie | Always the same choice, so repeated scans agree |
 
-For visually similar sets, face quality counts too, so a sharp portrait is kept over a blink. Only the image header is read for this comparison, not the whole picture. You can always choose another photo with **Keep This**.
+For visually similar sets, face quality counts too, so a sharp portrait is kept over a blink. Choosing the best copy helps most after merging libraries, folders, cloud backups or messenger downloads. Only the image header is read for this comparison, which takes less than a millisecond and does not load the picture into memory. You can always choose another photo with **Keep This**.
 
 ## Installation
 
@@ -101,6 +103,10 @@ Deleting an ID photo or more than 20 items at once asks for confirmation first.
 <summary>More about the results</summary>
 
 - **Skipped files:** a list shows what was not scanned and why, for example photos that are only in iCloud, videos and GIFs, or unreadable files. You can search it and copy it.
+- **Toolbar:** number of sets and copies and the space you can free, next to Skipped, Filter, Sort, Appearance, Select All Duplicates and New Scan.
+- **Visual Match badge:** marks sets that were found by similarity.
+- **Selection bar:** appears at the bottom as soon as a photo is selected, with the exact size, **Clear** and **Delete**.
+- **Smart Cleanup sidebar:** can be collapsed, and the people filters can be combined.
 - **Right-click menu:** Quick Look, Select or Deselect, Keep This, Reveal in Finder, Move to Trash or Delete from Photos.
 - **Sorting duplicates:** Largest First (default), Smallest First, Most Copies, Fewest Copies.
 - **Sorting Smart Cleanup:** also Newest First, Oldest First and Name.
@@ -122,7 +128,7 @@ Deleting an ID photo or more than 20 items at once asks for confirmation first.
 | <kbd>⌘</kbd> <kbd>Z</kbd> | Undo the last local deletion |
 | <kbd>⌘</kbd> <kbd>W</kbd> / <kbd>⌘</kbd> <kbd>Q</kbd> | Close the window / quit |
 
-The app also works with VoiceOver, Full Keyboard Access and Reduce Motion, in light and dark mode.
+The interface is native, with frosted glass and your macOS accent color. The app also works with VoiceOver, Full Keyboard Access and Reduce Motion, in light and dark mode.
 
 ## Privacy and permissions
 
@@ -134,7 +140,7 @@ Everything is processed on your Mac. No servers, no tracking, no internet needed
 | Photos library | Scanning and deleting in Apple Photos |
 | Full Disk Access (optional) | System folders and external drives. Turn it on under **System Settings > Privacy & Security > Full Disk Access** |
 
-Scan results are cached so the next scan is faster. The cache holds feature prints and metadata, never the recognized text, and you can clear it from the menu.
+Scan results are cached so the next scan is faster. The cache holds feature prints and metadata, never the recognized text. Old entries are removed at startup, and you can clear it from the menu. The code is open source, so you can check all of this yourself.
 
 ## Under the hood
 
@@ -152,9 +158,31 @@ flowchart LR
 
 Built with Swift 6 and SwiftUI for Apple Silicon and Intel. On macOS 14 and later it uses the newer Vision revision for similar photos, macOS 13 uses the older one.
 
+<details>
+<summary>Technical details</summary>
+
+| Part | Used |
+|---|---|
+| Exact Match | Streaming SHA-256 |
+| Visual Similar | Vision feature prints, compared with Accelerate (`vDSP_distancesq`), and `VNDetectFaceCaptureQualityRequest` for faces |
+| Clusters | Transitive Union-Find, with a separate pool for screenshots |
+| Smart Cleanup | Vision classifier, OCR, blur score from the Laplacian variance (Accelerate), face and headshot counting |
+| Choosing a copy | ImageIO header only (`kCGImageSourceShouldCache: false`) |
+| Cache | Feature prints and Smart Cleanup metadata on disk, readable only by you (`0o600`), old entries expire |
+| Apple Photos | PhotoKit |
+| Deleting | FileManager with UndoManager |
+
+</details>
+
+### Performance
+
+- Scans 1,000+ images in seconds and handles large libraries of 50,000+ files
+- Uses the Neural Engine and GPU of Apple Silicon
+- Limits how many thumbnails are decoded at once, to keep memory use low
+
 ## Contributing
 
-Bug reports, ideas and changes are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains the branches and commit messages, and the [Code of Conduct](CODE_OF_CONDUCT.md) applies. Questions go to the [issues](https://github.com/AkshayKrGupta/TwinPixCleaner/issues) or [LinkedIn](https://www.linkedin.com/in/akshay-kr-gupta/).
+Bug reports, ideas and changes are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains the branches and commit messages, and the [Code of Conduct](CODE_OF_CONDUCT.md) applies. Questions go to the [issues](https://github.com/AkshayKrGupta/TwinPixCleaner/issues) or [LinkedIn](https://www.linkedin.com/in/akshay-kr-gupta/). If you find TwinPixCleaner useful, star it, share it with friends or leave feedback.
 
 <div align="center"><sub>
 
